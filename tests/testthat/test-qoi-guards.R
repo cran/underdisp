@@ -7,6 +7,7 @@ d_g <- data.frame(y = rhurdle_cpb(n_g, lambda = exp(1 + 0.3 * x_g), alpha = 0.5,
                   x = x_g, z = z_g)
 
 test_that("hurdle_cpb's first difference uses the participation link it was fitted with", {
+  skip_on_cran()
   for (lk in c("probit", "cloglog")) {
     h <- hurdle_cpb(y ~ x, d_g, participation = ~ z, link = lk)
     fd <- first_difference(h, "z", 0, 1)
@@ -54,6 +55,7 @@ test_that("the GEC's quantile and random functions refuse where the support guar
 })
 
 test_that("King's CPB pmf in R is refused, not renormalized, past its cap", {
+  skip_on_cran()
   expect_warning(d <- dcpb(2e5, 2e5, 0.5), "1e5-term cap")
   expect_true(is.na(d))
   set.seed(9); xx <- rnorm(300); d3 <- data.frame(y = rcpb(300, exp(log(400) + .1 * xx), .5), x = xx)

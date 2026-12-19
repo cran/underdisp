@@ -43,6 +43,7 @@
 utils::globalVariables(c(".w", ".d"))   # columns built for the participation glm() calls
 
 .onLoad <- function(libname, pkgname) {
+  .ud_me_register()                                    # marginaleffects accepts the classes (marginaleffects.R)
   if (!requireNamespace("texreg", quietly = TRUE)) return(invisible())
   tryCatch({
     ## the model classes are S3; texreg dispatches its S4 generic on them, so

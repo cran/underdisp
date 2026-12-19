@@ -27,6 +27,56 @@
   any(!is.finite(le)) || any(le > log(1e8)) || any(le < log(1e-12))
 }
 
+## ---- conditioning a count family on Y >= 1 --------------------------------------
+## log(1 - P(Y = 0)) at the natural parameter mu. The difference 1 - p0 loses its digits as p0 nears
+## one, which happens in two ways: the rate goes to zero (a unit whose positive counts are all ones),
+## or the family puts nearly all its mass at zero while the positive counts stay spread out (a negative
+## binomial whose size goes to zero, whose positive counts tend to the logarithmic series; a
+## generalized Poisson at a small rate, whose positive counts tend to a Borel law). A family with a
+## closed form of 1 - P(0) that involves no subtraction carries it as `lq`, used at every mu. For the
+## others, below 1e-6 it is the sum of the probabilities of the positive counts over the family's own
+## support (`kmax`, which follows the terms of the pmf); in each of those families a small 1 - P(0)
+## means a small rate, at which the terms fall off at least geometrically.
+.zt_lq <- function(fam, mu, theta) {
+  out <- if (is.null(fam$lq)) rep(NA_real_, length(mu)) else fam$lq(mu, theta)
+  g <- which(is.na(out) & !is.na(mu))
+  if (length(g)) {
+    mg <- mu[g]; p0 <- fam$p0(mg, theta); v <- log1p(-p0)
+    for (i in which(is.finite(p0) & 1 - p0 < 1e-6)) {
+      K <- suppressWarnings(as.integer(fam$kmax(mg[i], theta)))
+      K <- if (length(K) == 1L && is.finite(K)) max(K, 5L) else 50L
+      v[i] <- log(sum(fam$pvec(mg[i], theta, K)[-1L]))
+    }
+    out[g] <- v
+  }
+  out
+}
+.zt_logq <- function(fam, mu, theta) .zt_lq(fam, mu, theta)
+.zt_q <- function(fam, mu, theta) exp(.zt_lq(fam, mu, theta))
+## the zero-truncated pmf over 0..kmax for one mu. Where 1 - P(0) is zero in double precision it is
+## the limit of the conditional distribution: the family's own (`zt_limit`), else a point mass at one.
+.zt_vec <- function(fam, mu, theta, kmax) {
+  v <- fam$pvec(mu, theta, kmax); v[1L] <- 0
+  q <- .zt_q(fam, mu, theta)
+  if (is.na(q) || q > 0) return(v / q)
+  if (!is.null(fam$zt_limit)) return(fam$zt_limit(theta, kmax))
+  v[] <- 0; if (kmax >= 1L) v[2L] <- 1
+  v
+}
+## E(Y | Y >= 1), vectorized over mu
+.zt_mean <- function(fam, mu, theta) {
+  q <- .zt_q(fam, mu, theta); m <- fam$meanfun(mu, theta) / q
+  exact <- if (is.null(fam$lq)) rep(FALSE, length(mu)) else !is.na(fam$lq(mu, theta))
+  for (i in which(is.finite(q) & q > 0 & q < 1e-6 & !exact)) {   # from the conditional pmf itself, as .zt_lq sums it
+    K <- suppressWarnings(as.integer(fam$kmax(mu[i], theta)))
+    K <- if (length(K) == 1L && is.finite(K)) max(K, 5L) else 50L
+    m[i] <- sum((0:K) * .zt_vec(fam, mu[i], theta, K))
+  }
+  z <- which(is.finite(q) & q <= 0)
+  if (length(z)) m[z] <- if (is.null(fam$zt_limit_mean)) 1 else fam$zt_limit_mean(theta)
+  m
+}
+
 ## per-observation log-likelihood in (beta, shape) for a count family, with
 ## optional zero-truncation. par = c(beta, shape_link(theta)) when the family
 ## has a shape.
@@ -34,10 +84,19 @@
   p <- ncol(X)
   eta <- offset + as.numeric(X %*% par[seq_len(p)])       # offset enters the log-mean, exp(offset + x'b)
   theta <- if (fam$nshape) fam$shape_inv(par[p + seq_len(fam$nshape)]) else NA_real_
-  if (.count_excursion(eta, theta, fam)) return(rep(-Inf, length(Y)))
+  ## A zero count whose mean has gone below 1e-12 is not an excursion: it is where the likelihood sends a row that
+  ## a covariate or a unit dummy separates (.count_separation()), and its term has reached its supremum, log P(0) = 0,
+  ## to within 1e-12. The lower bound is not applied to a zero count, and its term is evaluated at a natural
+  ## parameter of no less than 1e-12 (the rate itself for the rate-parameterized COM-Poisson, at which P(0) is
+  ## within 1e-12 of one for every nu).
+  free <- !truncated & Y == 0
+  lo <- free & !is.na(eta) & eta < log(1e-12)
+  if (any(lo)) eta[lo] <- log(1e-12)
+  le <- if (is.null(fam$log_mean)) eta else fam$log_mean(eta, theta)
+  if (any(!is.finite(le)) || any(le > log(1e8)) || any(le[!free] < log(1e-12))) return(rep(-Inf, length(Y)))
   mu <- exp(eta)
   li <- fam$logpmf(Y, mu, theta)
-  if (truncated) li <- li - log1p(-fam$p0(mu, theta))   # condition on Y >= 1
+  if (truncated) li <- li - .zt_logq(fam, mu, theta)   # condition on Y >= 1
   li
 }
 
@@ -58,15 +117,26 @@
 ## replaces the numerical Hessian for a family whose log-likelihood is kinked
 ## (.count_expected_info); its scores are then central differences at a small
 ## step, which a kink affects only for an observation within the step of it.
-.count_vcov <- function(par, ll_i, type, cluster = NULL, nm, w = NULL, scale = NULL, info = NULL) {
+## `hess`, `scores`: the Hessian of the weighted log-likelihood and the
+## per-observation scores in closed form, in the parameters' own scale (the
+## Poisson with unit dummies), which replace the numerical derivatives.
+.count_vcov <- function(par, ll_i, type, cluster = NULL, nm, w = NULL, scale = NULL, info = NULL, hess = NULL,
+                        scores = NULL) {
   n <- length(ll_i(par)); w <- .ud_w1(w, n)
-  k <- length(par); sc <- if (is.null(scale)) rep(1, k) else scale
+  k <- length(par)
+  ## A closed-form Hessian is inverted after scaling each parameter by the root of its own information, so that the
+  ## inverse does not depend on the covariates' units or centring (a calendar year beside unit dummies), and the
+  ## dummy of a unit with no positive count, whose information is near zero, does not make the rest singular.
+  sc <- if (!is.null(hess)) { d <- sqrt(pmax(-diag(hess), 0)); d[!is.finite(d) | d <= 0] <- 1; d }
+        else if (is.null(scale)) rep(1, k) else scale
+  if (!is.null(hess)) { hess <- hess / tcrossprod(sc); if (!is.null(scores)) scores <- sweep(scores, 2L, sc, "/") }
   ps <- par * sc; to_par <- function(v) v / sc
   ## differenced at an absolute step of 1e-3 in the scaled parameterization
   ## (numDeriv's default is a step of a tenth of the parameter, which at large
   ## fitted means leaves the family's support and returns NA)
   ma <- list(eps = 1e-3, d = 0.1, zero.tol = 1e-8, r = 4, v = 2, show.details = FALSE)
-  H <- if (!is.null(info)) -info
+  H <- if (!is.null(hess)) hess
+       else if (!is.null(info)) -info
        else numDeriv::hessian(function(u) sum(w * ll_i(to_par(ps + u))), rep(0, k), method.args = ma)
   bread <- tryCatch(solve(-H), error = function(e) {
     ## the parameters the flattest direction loads on (a dispersion at its limit, say the negative binomial's
@@ -80,7 +150,8 @@
   V <- if (type == "analytic") {
     bread
   } else {
-    S <- if (!is.null(info)) .count_cd_scores(ll_i, ps, to_par)
+    S <- if (!is.null(scores)) scores
+         else if (!is.null(info)) .count_cd_scores(ll_i, ps, to_par)
          else numDeriv::jacobian(function(u) ll_i(to_par(ps + u)), rep(0, k), method.args = ma)   # n x length(par) scores
     meat <- if (type == "cluster") {
       if (is.null(cluster)) stop("cluster-robust SE requires a 'cluster'.")
@@ -158,15 +229,30 @@
 
 ## core estimator shared by count_reg() and the intensity of hurdle/zi; optimized over the distinct rows
 ## (.count_collapse()), with the fitted means of every row.
-.count_fit <- function(X, Y, fam, truncated, offset = 0, start = NULL, w = NULL) {
+.count_fit <- function(X, Y, fam, truncated, offset = 0, start = NULL, w = NULL, irls = FALSE) {
   p <- ncol(X); off <- rep_len(offset, nrow(X)); w <- .ud_w1(w, nrow(X))
   Xall <- X; off_all <- off
   cc <- .count_collapse(X, Y, off, w)
   if (!is.null(cc)) { X <- X[cc$first, , drop = FALSE]; Y <- Y[cc$first]; off <- off[cc$first]; w <- cc$w }
   s <- .ud_colscale(X, w); Xs <- sweep(X, 2, s, "/")           # optimize on unit-SD (weighted) columns
   sc <- c(s, rep(1, fam$nshape))
+  ## The Poisson with unit dummies (count_reg(family = "poisson", fe = )): iteratively reweighted least squares,
+  ## which reaches the same maximum as the quasi-Newton search below in a fraction of its time when the dummies
+  ## are many. A fit it cannot complete goes to the search.
+  if (irls) {
+    g <- tryCatch(suppressWarnings(stats::glm.fit(X, Y, weights = w, offset = off, family = stats::poisson(),
+                                                  control = stats::glm.control(epsilon = 1e-12, maxit = 200))),
+                  error = function(e) NULL)
+    if (!is.null(g) && !anyNA(g$coefficients)) {
+      beta <- stats::setNames(as.numeric(g$coefficients), colnames(X))
+      ll <- sum(w * .count_llik_i(beta, X, Y, fam, truncated, off))
+      if (is.finite(ll))
+        return(list(par = beta, beta = beta, theta = NA_real_, loglik = ll, offset = off_all, scale = sc,
+                    mu = as.numeric(exp(off_all + Xall %*% beta)), converged = isTRUE(g$converged)))
+    }
+  }
   if (!is.null(start)) start <- start * sc
-  b0 <- tryCatch({ v <- stats::glm.fit(Xs, Y, weights = w, offset = off, family = stats::poisson())$coefficients
+  b0 <- tryCatch({ v <- suppressWarnings(stats::glm.fit(Xs, Y, weights = w, offset = off, family = stats::poisson()))$coefficients
                    v[!is.finite(v)] <- 0; v }, error = function(e) rep(0, p))
   nll0 <- function(th) { v <- sum(w * .count_llik_i(th, Xs, Y, fam, truncated, off)); if (!is.finite(v)) 1e10 else -v }
   idx <- p + seq_len(fam$nshape)                               # the shape's coordinates (unscaled)
@@ -215,6 +301,106 @@
   theta <- if (fam$nshape) unname(fam$shape_inv(par[p + seq_len(fam$nshape)])) else NA_real_
   list(par = par, beta = beta, theta = theta, loglik = -o$value, offset = off_all, scale = sc,
        mu = as.numeric(exp(off_all + Xall %*% beta)), converged = o$convergence == 0)
+}
+
+## The existence of the estimates in a count equation with a log mean (Santos Silva and Tenreyro 2010, Economics
+## Letters 107(2), 310-312): they do not exist when a direction g of the coefficients has X g = 0 on every row
+## with a positive count and X g >= 0 on the rows with a zero count, positive on some of them, since the
+## likelihood then rises without bound as those rows' means go to zero. Such a g lies in the null space of the
+## positive rows' design, whose image on the zero rows is Z; the rows it separates are found by alternating
+## projections between the column space of Z and the nonnegative vectors (the iterative rectifier; Correia,
+## Guimaraes and Zylkin 2020, Stata Journal 20(1), 95-115), which shrink to nothing when no direction separates.
+## The columns are scaled to unit length first: separation does not depend on a covariate's units, and the
+## numerical rank of the null space does.
+##
+## The iterations can end, or be stopped, with small positive entries on rows that are not separated, so their
+## result is a candidate that is then proved. A zero row is either separated or carries a positive multiplier
+## in a vector lambda >= 0 with Z'lambda = 0 (the alternative of the separating system), never both, and the same
+## iterations in the orthogonal complement of the column space leave their mass on the rows that are not
+## separated. A row is a candidate when its share of the first iterate exceeds its share of the second. The
+## candidate set S is reported when a direction exists that is zero on every other zero row and positive on each
+## row of S (so each reported row is separated), and `converged` is TRUE when in addition a lambda exists that is
+## positive on every other zero row (so no separated row is left out). Returns the separated rows (among the rows
+## of X), the columns of X the direction loads on, and `converged`.
+.count_separation <- function(X, Y, tol = 1e-8, maxit = 5000L) {
+  none <- list(rows = integer(0), cols = character(0), converged = TRUE)
+  pos <- Y > 0; n0 <- sum(!pos)
+  if (!any(pos) || !n0) return(none)
+  sx <- sqrt(colSums(X^2)); sx[!is.finite(sx) | sx <= 0] <- 1
+  Xs <- sweep(X, 2L, sx, "/")
+  ## the right singular vectors of A whose singular values are below `rel` times `ref`
+  nullsp <- function(A, rel, ref = NULL) {
+    s <- svd(A, nu = 0, nv = ncol(A)); d <- c(s$d, rep(0, ncol(A) - length(s$d)))
+    s$v[, d <= (if (is.null(ref)) max(d) else ref) * rel, drop = FALSE]
+  }
+  N <- nullsp(Xs[pos, , drop = FALSE], 1e-8)
+  if (!ncol(N)) return(none)
+  Z <- Xs[!pos, , drop = FALSE] %*% N
+  zmax <- max(svd(Z, nu = 0, nv = 0)$d)
+  if (!(zmax > 1e-8)) return(none)                            # the null space does not reach the zero rows
+  qz <- qr(Z)
+  rectify <- function(proj, u = rep(1, n0)) {                 # alternating projections, from the vector of ones
+    it <- 0L
+    repeat {
+      it <- it + 1L
+      uh <- proj(u); m <- max(abs(uh))
+      if (m < tol || min(uh) >= -tol * m || it >= maxit) break
+      u <- pmax(uh, 0)
+    }
+    if (m < tol) numeric(n0) else pmax(uh, 0) / m
+  }
+  pz <- function(u) qr.fitted(qz, u)
+  uh <- rectify(pz)                                           # toward the separated rows
+  if (!any(uh > 0)) return(none)
+  pd <- function(u) u - pz(u)
+  lh <- rectify(pd)                                           # toward the rows that are not separated
+  ## a direction that is zero off S and positive on S
+  certify <- function(S) {
+    M <- if (all(S)) diag(ncol(Z)) else nullsp(Z[!S, , drop = FALSE], 1e-10, zmax)
+    if (!ncol(M)) return(NULL)
+    W <- Z[S, , drop = FALSE] %*% M
+    cf <- qr.coef(qr(W), uh[S]); cf[is.na(cf)] <- 0
+    v <- drop(M %*% cf); z <- drop(Z %*% v); top <- max(z[S])
+    if (!(top > 0) || min(z[S]) < 1e-7 * top || (any(!S) && max(abs(z[!S])) > 1e-9 * top)) return(NULL)
+    v
+  }
+  ## the rows off S without a positive multiplier (none: no separated row is left out)
+  lacking <- function(S) {
+    if (all(S)) return(integer(0))
+    s <- svd(Z[!S, , drop = FALSE], nv = 0); U <- s$u[, s$d > zmax * 1e-10, drop = FALSE]   # rank on the scale of Z
+    l <- lh[!S]; l <- l - drop(U %*% crossprod(U, l)); top <- max(l, 0)
+    which(!S)[!(l >= 1e-7 * top & l > 0)]
+  }
+  best <- NULL
+  for (round in 1:6) {
+    cand <- list(uh > tol & uh > lh)
+    for (thr in 10^(-8:-1)) cand <- c(cand, list(uh > thr))   # fallbacks: the first iterate above a rising threshold
+    found <- NULL
+    for (S in unique(cand)) {
+      if (!any(S)) next
+      v <- certify(S)
+      if (!is.null(v)) { found <- list(S = S, v = v); break }
+    }
+    if (is.null(found)) break
+    best <- found; miss <- lacking(found$S)
+    if (!length(miss)) break
+    ## The iterations converge to a point of the cone of separating directions that need not have the largest
+    ## support. The rows the multiplier does not cover may be separated by another direction: the iterations are
+    ## restarted from those rows, and a direction they find is added (a sum of separating directions separates).
+    ## The same holds of the multiplier, which is tried first.
+    e <- numeric(n0); e[miss] <- 1
+    addl <- rectify(pd, e)
+    if (any(addl > tol)) { lh <- lh + addl; lh <- lh / max(lh); miss <- lacking(found$S); if (!length(miss)) break }
+    e <- numeric(n0); e[miss] <- 1; add <- rectify(pz, e)
+    if (!any(add > tol)) break
+    uh <- uh + add; uh <- uh / max(uh)
+  }
+  if (!is.null(best)) {
+    g <- drop(N %*% best$v)
+    return(list(rows = which(!pos)[best$S], cols = colnames(X)[abs(g) > 1e-6 * max(abs(g))],
+                converged = !length(lacking(best$S))))
+  }
+  list(rows = integer(0), cols = character(0), converged = FALSE)
 }
 
 ## resolve `cluster` to the estimation rows; NULL stays NULL
@@ -304,6 +490,27 @@
 #' `se = "robust"` and `"cluster"` add numerical scores at the same cost per
 #' parameter.
 #'
+#' The Poisson with unit dummies (`family = "poisson"` with `fe`) is fitted by
+#' iteratively reweighted least squares with a closed-form covariance, so it
+#' takes about the time of `glm()`.
+#'
+#' The estimates of a count equation do not exist when a covariate, or a
+#' combination of covariates, is zero on every row with a positive count and
+#' of one sign on rows with a zero count: the likelihood then rises as those
+#' rows' means go to zero (Santos Silva and Tenreyro 2010). The fit checks for
+#' this and warns, naming the terms, and `$separation` holds the separated
+#' rows of `data`. A fixed-effects unit with no positive count is the same
+#' case for its own dummy, whether or not it is the reference level; it is
+#' recorded in `$separation$unit_dummies`
+#' without a warning, and the other coefficients are unaffected. The
+#' log-likelihood reported for a fit with separated rows is its supremum, the
+#' value it approaches as those rows' means go to zero, so information criteria
+#' and likelihood-ratio tests remain defined; `$separation$converged` is
+#' `FALSE` if the check could not prove that it found every separated row. The
+#' check uses the rows with a positive weight and is
+#' not made for a zero-truncated fit, which has no zero counts. Counts above
+#' 1e8 are outside the means the families are fitted on and are refused.
+#'
 #' @param formula A model formula.
 #' @param data A data frame.
 #' @param family One of `"poisson"`, `"negbin"`, `"compois"`, `"mpcmp"`,
@@ -355,7 +562,10 @@
 #'   conditional mean E(Y | Y >= 1) for a zero-truncated fit), as `fitted()` and
 #'   `residuals()` return them, and `$mu` is the family's natural parameter
 #'   `exp(offset + x'b)`.
-#' @references King, G. and Roberts, M. E. (2015). How robust standard errors
+#' @references Santos Silva, J. M. C. and Tenreyro, S. (2010). On the existence
+#'   of the maximum likelihood estimates in Poisson regression.
+#'   \emph{Economics Letters}, 107(2), 310-312.
+#'   King, G. and Roberts, M. E. (2015). How robust standard errors
 #'   expose methodological problems they do not fix, and what to do about it.
 #'   \emph{Political Analysis}, 23(2), 159-179.
 #'   Huang, A. (2017). Mean-parametrized Conway--Maxwell--Poisson
@@ -411,9 +621,10 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
     miss <- setdiff(fe, names(data))
     if (length(miss)) stop("'fe' names column(s) not in 'data': ", paste(miss, collapse = ", "), ".")
     if (is.character(cluster) && any(cluster %in% fe))
-      warning("'cluster' is the fixed-effects variable: each unit dummy is identified within a single cluster, ",
+      message("count_reg(): 'cluster' is the fixed-effects variable: each unit dummy is identified within a single ",
+              "cluster, ",
               "so the cluster-robust covariance is degenerate for the dummies (the slopes' cluster-robust ",
-              "standard errors remain valid).", call. = FALSE)
+              "standard errors remain valid).")
     formula <- .ud_add_fe_terms(formula, fe, data)               # fe may name >1 column (two-way FE)
   }
   mf <- stats::model.frame(formula, data, na.action = stats::na.omit, drop.unused.levels = TRUE)
@@ -421,6 +632,7 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
   n <- length(Y); p <- ncol(X); rows <- .ud_kept_rows(mf, data)
   if (!is.numeric(Y)) stop("Response must be a numeric count; got ", class(Y)[1L], ".")
   if (any(Y < 0) || any(Y != floor(Y))) stop("Response must be non-negative integer counts.")
+  .ud_count_range(Y)
   .ud_warn_all_zero(Y)
   if (truncated && any(Y < 1)) stop("truncated = TRUE requires all Y >= 1.")
   .ud_rank_check(X)
@@ -433,12 +645,45 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
     if (anyNA(off)) stop("'offset' has missing values on the estimation rows.")
   }
   w <- .ud_weights(weights, data, rows)
+  ## do the estimates exist? (.count_separation(), on the rows with a positive weight); a unit with no positive
+  ## count is the expected case with unit dummies and is recorded without a warning
+  sep <- NULL
+  if (!truncated) {
+    use <- if (is.null(w)) rep(TRUE, n) else w > 0
+    s0 <- .count_separation(X[use, , drop = FALSE], Y[use])
+    srow <- which(use)[s0$rows]
+    ## the units with no positive count, whichever unit is the reference level of the dummies
+    zu <- character(0); inzu <- rep(FALSE, n)
+    for (v in fe) {
+      u <- as.character(mf[[paste0("factor(", v, ")")]])
+      z <- setdiff(unique(u[use]), unique(u[use & Y > 0]))
+      zu <- c(zu, if (length(z)) paste0("factor(", v, ")", z)); inzu <- inzu | (use & u %in% z)
+    }
+    extra <- setdiff(srow, which(inzu))                      # rows separated by something other than such a unit
+    isfe <- if (is.null(fe)) rep(FALSE, length(s0$cols)) else .is_fe_col(s0$cols, fe)
+    terms <- if (length(extra)) setdiff(s0$cols[!isfe], if (!is.null(fe)) "(Intercept)") else character(0)
+    orig <- if (is.null(attr(data, "ud_kept"))) rows else which(attr(data, "ud_kept"))[rows]   # rows of the data as supplied
+    sep <- list(rows = orig[sort(union(srow, which(inzu)))], terms = terms, unit_dummies = zu, converged = s0$converged)
+    if (length(extra))
+      warning("The estimates of the count equation do not exist: ",
+              if (length(terms)) paste0(paste(terms, collapse = ", "), if (length(terms) == 1L) " predicts" else " together predict")
+              else "a combination of the fixed-effects dummies predicts",
+              " a zero count perfectly on ", length(extra), " row(s)",
+              if (length(zu)) " outside the units with no positive count" else "",
+              if (length(terms)) paste0(", and ", if (length(terms) == 1L) "is" else "are",
+                                        " zero on every row with a positive count") else "",
+              " (Santos Silva and Tenreyro 2010). The likelihood rises as those rows' means go to zero, so the ",
+              "coefficients reported in that direction are where the search stopped and their standard errors are not ",
+              "meaningful. Drop the term, or the rows it separates (`$separation$rows`).", call. = FALSE)
+  }
 
   if (!is.null(cluster) && se != "cluster")
     warning("'cluster' is ignored unless se = \"cluster\".")
   clid <- if (se == "cluster") .count_cluster(cluster, data, rows) else NULL
 
-  ft <- .count_fit(X, Y, fam, truncated, offset = off, w = w)
+  ## the Poisson with unit dummies is fitted and differentiated in closed form (see .count_fit(), .count_vcov())
+  closed <- identical(fam$tag, "poisson") && !truncated && !is.null(fe)
+  ft <- .count_fit(X, Y, fam, truncated, offset = off, w = w, irls = closed)
   df <- p + fam$nshape
   se.beta <- setNames(rep(NA_real_, p), colnames(X)); vcv <- NULL; vcv_full <- NULL; se_model <- NULL
   if (se != "none") {
@@ -451,8 +696,11 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
     info <- if (isTRUE(fam$kinked))
       .count_expected_info(ft$par, function(p, idx, y) .count_llik_i(p, Xv[idx, , drop = FALSE], y, fam, truncated, offv[idx]),
                            .count_ends(fam, ft$mu[r], ft$theta), if (truncated) 1L else 0L, wv, ft$scale)
+    muv <- if (closed) ft$mu[r]; wc <- .ud_w1(wv, length(r))
     V <- tryCatch(.count_vcov(ft$par, function(th) .count_llik_i(th, Xv, Yv, fam, truncated, offv),
-                              se, clv, nm, w = wv, scale = ft$scale, info = info), error = function(e) .count_vcov_failed(e))
+                              se, clv, nm, w = wv, scale = ft$scale, info = info,
+                              hess = if (closed) -crossprod(Xv * sqrt(wc * muv)),
+                              scores = if (closed) (Yv - muv) * Xv), error = function(e) .count_vcov_failed(e))
     if (!is.null(V)) {
       vm <- attr(V, "model"); attr(V, "model") <- NULL
       vcv_full <- V
@@ -464,7 +712,7 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
   ## $mu is the family's natural parameter (the rate of the recursion); the
   ## stored fitted values and residuals are on the mean scale, as fitted() returns
   fv <- fam$meanfun(ft$mu, ft$theta)
-  if (truncated) fv <- fv / pmax(1 - fam$p0(ft$mu, ft$theta), 1e-12)     # E(Y | Y >= 1)
+  if (truncated) fv <- .zt_mean(fam, ft$mu, ft$theta)                    # E(Y | Y >= 1)
   structure(list(
     coefficients = ft$beta, theta = ft$theta, family = family, truncated = truncated,
     se.beta = se.beta, se_model = se_model, vcov = vcv, vcov_full = vcv_full, loglik = ft$loglik, mu = ft$mu,
@@ -474,7 +722,9 @@ count_reg <- function(formula, data, family = c("poisson", "negbin", "compois", 
     df = df, p = p, fe = fe, se.type = se, clustered = !is.null(clid),
     n_clusters = if (!is.null(clid)) length(unique(clid)) else NA_integer_,
     converged = ft$converged, formula = formula, terms = attr(mf, "terms"),
-    levels = .cpb_xlevels(mf), contrasts = attr(X, "contrasts"), X = X, Y = Y, n_dropped = nrow(data) - n, call = cl),
+    levels = .cpb_xlevels(mf), contrasts = attr(X, "contrasts"), X = X, Y = Y,
+    n_dropped = (if (is.null(attr(data, "ud_kept"))) nrow(data) else length(attr(data, "ud_kept"))) - n,
+    separation = sep, call = cl),
     class = "count_reg")
 }
 
@@ -706,6 +956,7 @@ zi_count <- function(formula, data, family = c("poisson", "negbin", "compois", "
   n <- length(Y); pc <- ncol(Xc); pz <- ncol(Zz); rows <- .ud_kept_rows(mf, data)
   if (!is.numeric(Y)) stop("Response must be a numeric count; got ", class(Y)[1L], ".")
   if (any(Y < 0) || any(Y != floor(Y))) stop("Response must be non-negative integer counts.")
+  .ud_count_range(Y)
   .ud_warn_all_zero(Y)
   .ud_rank_check(Xc, "count design"); .ud_rank_check(Zz, "inflation design")
   if (!is.null(cluster) && se != "cluster")
@@ -911,12 +1162,12 @@ predict.count_reg <- function(object, newdata = NULL, type = c("response", "link
     return(.ud_mask(vapply(mu, function(m) {
       pk <- fam$pvec(m, object$theta, at)[at + 1L]           # P(Y = at)
       if (isTRUE(object$truncated))                          # condition on Y > 0: P(Y=at)/(1-P(0))
-        pk <- if (at == 0L) 0 else pk / (1 - fam$p0(m, object$theta))
+        pk <- if (at == 0L) 0 else .zt_vec(fam, m, object$theta, at)[at + 1L]
       pk
     }, numeric(1)), bad))
   }
   m <- fam$meanfun(mu, object$theta)
-  if (isTRUE(object$truncated)) m <- m / pmax(1 - fam$p0(mu, object$theta), 1e-12)   # E(Y | Y > 0)
+  if (isTRUE(object$truncated)) m <- .zt_mean(fam, mu, object$theta)   # E(Y | Y > 0)
   .ud_mask(m, bad)
 }
 ## The linear predictor of a count_reg() fit in new data, offset included. A unit of an `fe` column the fit has not

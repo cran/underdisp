@@ -10,18 +10,27 @@ pit_hist(
   main = "PIT histogram",
   xlab = "PIT",
   ylab = "Relative frequency",
-  ...
+  ...,
+  newdata = NULL,
+  weights = NULL,
+  offset = NULL
 )
 }
 \arguments{
 \item{fit}{A fitted \code{underdisp} count model (any class \code{\link[=score]{score()}} takes); a
-fit with frequency weights counts each row as many times as its weight.}
+fit with frequency weights counts each row as many times as its weight.
+Also a forecast table (\code{score(..., detail = TRUE)}) or a \code{\link[=cv_score]{cv_score()}}
+result, for the histogram of its held-out counts.}
 
 \item{bins}{Number of histogram bins.}
 
 \item{main, xlab, ylab}{Plot labels.}
 
 \item{...}{Passed to \code{\link[graphics:barplot]{graphics::barplot()}}.}
+
+\item{newdata, weights, offset}{Optional held-out rows for a fitted model, with
+their frequency weights and offset, as in \code{\link[=score]{score()}}; for fits on King's
+support.}
 }
 \value{
 Invisibly, the vector of bin heights (normalized so that a calibrated
@@ -34,6 +43,13 @@ histogram at height one (the reference line). A hump means the data are
 less dispersed than the fitted model predicts (underdispersed relative to it,
 as a Poisson fit to underdispersed counts shows), and a U shape means they are
 more dispersed.
+}
+\details{
+In sample a model looks better calibrated than it is, since its parameters
+were tuned to the counts shown. Give \code{newdata}, or a \code{\link[=cv_score]{cv_score()}} result,
+for the histogram of held-out counts. A held-out count to which the model
+gives no probability falls in the last bin if it is above the model's
+support (above a CPB's ceiling) and in the first if it is below it.
 }
 \examples{
 set.seed(1)

@@ -12,7 +12,18 @@ cv_score(
   folds = NULL,
   cores = 1L,
   weights = NULL,
-  offset = NULL
+  offset = NULL,
+  scores = NULL,
+  event = NULL,
+  level = 0.9,
+  keep_prob = NULL,
+  design = c("random", "unit", "period", "rolling"),
+  unit = NULL,
+  time = NULL,
+  horizon = 1L,
+  initial = NULL,
+  step = 1L,
+  window = NULL
 )
 }
 \arguments{
@@ -24,8 +35,8 @@ fitted \code{underdisp} model, e.g.
 
 \item{k}{Number of folds (default 5).}
 
-\item{kmax}{Highest count to evaluate; if \code{NULL}, taken from a fit on the full
-data (one extra fit).}
+\item{kmax}{Highest count in the RPS's sum, as in \code{\link[=score]{score()}}: \code{NULL} (the
+default) sums over the whole support, and a number stops the sum there.}
 
 \item{folds}{Optional integer vector of length \code{nrow(data)} giving a fixed
 fold assignment (so two models can be scored on identical folds). If \code{NULL},
@@ -43,11 +54,47 @@ only through \code{fitfun}, so pass them there as well.}
 of \code{data} or a numeric vector with one value per row, split with the folds.
 It is needed when \code{fitfun} gives its fit the offset as a vector. The fold
 fits see the offset only through \code{fitfun}.}
+
+\item{scores, event, level}{Further scores of the held-out rows, as in
+\code{\link[=score]{score()}}.}
+
+\item{keep_prob}{Whether the result keeps the table of held-out predicted
+probabilities. The default, \code{NULL}, keeps it up to five million cells
+(rows times counts) and says so when it does not; \code{TRUE} and \code{FALSE}
+decide it.}
+
+\item{design}{Which rows train each fit and which it is scored on; see
+Validation designs. \code{folds}, when given, takes precedence.}
+
+\item{unit, time}{Names of the columns of \code{data} that hold the unit and
+the period: \code{unit} for \code{design = "unit"}, \code{time} for \code{"period"} and
+\code{"rolling"}. With \code{unit} given, any design also records which scored rows
+are of units that have no training row.}
+
+\item{horizon}{For \code{design = "rolling"}: how many periods after the origin
+the scored period lies (default 1).}
+
+\item{initial}{For \code{design = "rolling"}: the position of the first origin,
+the number of periods up to and including it (default: half of the
+periods, rounded up). The first training set holds these periods, or
+the last \code{window} of them.}
+
+\item{step}{For \code{design = "rolling"}: how many periods the origin advances
+between fits (default 1).}
+
+\item{window}{For \code{design = "rolling"}: train on the last \code{window} periods
+up to the origin (a sliding window); \code{NULL}, the default, trains on all
+periods up to the origin (an expanding window).}
 }
 \value{
 An object of class \code{"cv_score"}: a list with the mean held-out
 \code{logscore} and \code{rps}, the per-observation vectors \code{logscore_i}/\code{rps_i}, and
-the \code{folds} used.
+the \code{folds} used (under \code{"rolling"}, the number of the origin that scores
+each row, with the origins' periods in \code{origin}). With the sum over the whole support (the default) and
+fits on King's support it also holds \code{forecast}, the forecast table of
+the held-out rows (class \code{"ud_forecast"}, see \code{\link[=score]{score()}}; \code{index} and \code{fold}
+give each row's position in \code{data} and its fold), and \code{scores}, the means
+of the further scores asked for.
 }
 \description{
 K-fold cross-validated log score and RPS: the data are split into \code{k} folds,
@@ -58,10 +105,49 @@ criterion for comparing models that differ in the number of parameters (for
 example a hurdle with per-unit participation fixed effects against a
 zero-inflated model). Per-observation held-out scores are returned so two
 models fit on the \emph{same} folds can be compared with a paired, cluster-robust
-test. Each fold is scored as \code{\link[=score]{score()}} scores \code{newdata}: a unit, or a level
+test. A held-out row with a missing value in a variable of the model is not
+scored; the result counts such rows (\code{n_incomplete}) and a warning gives
+their number, since two models with different variables are then scored on
+different rows. Each fold is scored as \code{\link[=score]{score()}} scores \code{newdata}: a unit, or a level
 of any factor, that the training folds lack enters at the reference unit,
 and a unit a two-part fit holds at a limit is scored at that limit.
 }
+\section{Validation designs}{
+
+\describe{
+\item{\code{"random"}}{K-fold over rows, the default. On a panel a row's
+training set then holds later rows of its own unit, so the score is
+not that of a forecast.}
+\item{\code{"unit"}}{Whole units are held out, in \code{k} groups drawn at random:
+the score of predicting a unit that was not observed. A fixed-effects
+fit has no effect for such a unit and scores it at the reference unit
+(see \code{\link[=score]{score()}}); \code{\link[=mundlak]{mundlak()}} is the alternative that carries the unit's
+covariate means to new units.}
+\item{\code{"period"}}{Whole periods are held out, in \code{k} contiguous blocks.
+Each block is predicted from the periods before and after it, which
+measures filling in periods, not forecasting them.}
+\item{\code{"rolling"}}{Rolling origin: each fit is trained on the periods up
+to an origin and scored on the period \code{horizon} periods after it; the
+origin then advances by \code{step}. No scored row is in its own training
+set or earlier than it, which is the design of a forecast. Periods are
+counted in the order of the distinct values of \code{time}, which must be a
+number, a date, or a factor whose levels are in the periods' order
+(text is refused: it sorts "10" before "2"). A period is scored only if
+it lies \code{horizon} periods after an origin: the periods before the first
+such one are not scored, nor, with \code{step} above one, those between and
+after. \code{k} is not used.}
+}
+The result's \code{new_unit} and \code{new_level} mark the scored rows whose unit, or
+whose value of a categorical variable of the model (a year dummy under
+\code{"rolling"}), is absent from the rows the fit was estimated on (the
+training rows without missing values in the model's variables). A
+categorical variable is a fixed-effects variable, a factor or character
+column, or a variable a formula wraps in \code{factor()}; other codings
+(\code{cut()}, \code{interaction()}) are not detected. Rows with a new level of a
+dummy-coded variable are scored by the reference-unit rule of \code{\link[=score]{score()}},
+and the print method gives the number of marked rows.
+}
+
 \examples{
 \donttest{
 set.seed(1)

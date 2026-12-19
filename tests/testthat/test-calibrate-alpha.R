@@ -45,6 +45,7 @@ test_that("whole-number weights are frequency weights in the calibration", {
 })
 
 test_that("calibrate_alpha() refuses the cases it cannot serve", {
+  skip_on_cran()
   d <- cal_data(44)
   fit <- cpb(y ~ x, d, se = "none")
   expect_error(calibrate_alpha(fit, B = 5), "'B'")

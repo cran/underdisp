@@ -92,6 +92,9 @@ counts, so the at-risk statistic is not computed and the printout says why),
 calibrated threshold is anti-conservative; the printout then flags the
 verdict as diagnostic rather than probative and recommends
 \code{ztp_threshold = "bootstrap"}).
+\code{atrisk_rates} and \code{atrisk_ones} hold the 1st and 99th percentiles of the
+fitted at-risk rates and the share of ones among the positive counts, which
+\code{\link[=screen_sensitivity]{screen_sensitivity()}} uses.
 }
 \description{
 Applies the diagnostic sequence developed in Bagozzi (2026): a \emph{marginal} verdict
@@ -130,5 +133,5 @@ Diagnostics and a Typology for Count Data.
 Companion manuscript.
 }
 \seealso{
-\code{\link[=cpb]{cpb()}}, \code{\link[=compare_dispersion]{compare_dispersion()}}
+\code{\link[=cpb]{cpb()}}, \code{\link[=compare_dispersion]{compare_dispersion()}}, \code{\link[=screen_sensitivity]{screen_sensitivity()}}, \code{\link[=screen_influence]{screen_influence()}}
 }

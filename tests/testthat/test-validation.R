@@ -22,6 +22,7 @@ test_that("predict requires newdata to contain the model variables", {
 })
 
 test_that("estimators survive unusual but valid inputs", {
+  skip_on_cran()
   set.seed(1)
   d <- data.frame(y = rcpb(250, exp(1 + 0.5 * rnorm(250)), 0.5, truncated = FALSE),
                   x = rnorm(250), fx = factor(sample(letters[1:3], 250, TRUE)))

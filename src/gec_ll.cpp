@@ -144,7 +144,9 @@ NumericVector gec_mean_cpp(NumericVector mu, double delta, int max_support) {
     double mxx = 0.0; for (int j = 0; j <= K; j++) if (lw[j] > mxx) mxx = lw[j];
     double s = 0.0, m = 0.0;
     for (int j = 0; j <= K; j++) { double w = std::exp(lw[j] - mxx); s += w; m += j * w; }
-    out[i] = m / s;
+    // on the unbounded support (delta >= 1) the mean is mu exactly; the recursion stops 36 log units below
+    // P(0), which at a small rate cuts the positive counts short in relative terms
+    out[i] = (delta >= 1.0) ? mu[i] : m / s;
   }
   return out;
 }

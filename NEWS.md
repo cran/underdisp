@@ -1,3 +1,196 @@
+# underdisp 0.3.0
+
+## Changes to results
+
+* The ranked probability score of `score()`, `cv_score()`, `compare_models()`
+  and `compare_dispersion()` is now summed over the whole support, which makes
+  it the continuous ranked probability score of a count forecast (Gneiting and
+  Raftery 2007). Earlier versions stopped the sum at the largest observed
+  count and so left out the forecast's probability beyond it. The omission
+  favoured models with a heavy upper tail, and its size depends on how much
+  probability the forecasts put above the largest count: 1.72879 against
+  1.72880 for a negative binomial fit to counts up to 23, but 1.0059 against
+  1.0074 for a negative binomial regression on 1,500 zero-inflated counts up
+  to 11. `kmax` set to the largest count gives the earlier sum. The log score
+  is unchanged.
+* `cv_score()` no longer fits the full data to find the largest count when
+  `kmax` is `NULL`, so it makes one fit fewer. A held-out count above a given
+  `kmax` now raises the sum to that count, as in `score()`; before, such a
+  count was scored at `kmax`. When a `fitfun` fails on every fold and `kmax`
+  is `NULL`, the result has no scored rows, where the fit to the full data
+  stopped with an error before. A fold's warning now carries the error of
+  its failed fit.
+* Zero-truncated fits and hurdle intensities of `count_reg()` and
+  `hurdle_count()` families at a rate near zero. A unit whose positive counts
+  are all ones drives its rate toward zero, and the probability of a positive
+  count, which the zero-truncated distribution is divided by, was held at no
+  less than 1e-12. Below that the distribution of such a row no longer summed
+  to one: `score()`, `cv_score()`, `compare_models()` and the calibration
+  tools scored the row against a distribution with almost no probability on
+  its count, and `predict()`, `fitted()` and `first_difference()` gave a mean
+  of the positive counts below one. The probability is now computed without
+  the subtraction, in the likelihood as well, so the in-sample log score is
+  the log-likelihood per row: in closed form for the Poisson, the negative
+  binomial, the generalized Poisson with a nonnegative dispersion parameter
+  and the gamma-count, and as the sum over the positive counts for the other
+  families where the subtraction loses its digits. A fit with no row whose
+  probability of a positive count is below 1e-6 keeps its estimates to the
+  optimizer's tolerance. A fit
+  with such rows can change in its coefficients and, more, in its standard
+  errors, which were differentiated through the floor. On the bundled
+  `peacekeeping` data from 2009, a hurdle Poisson with country dummies in
+  both equations keeps its coefficients, and the standard error of log
+  population in the intensity goes from 0.272 to 0.399, the value of the
+  closed-form information. On a panel of 3,438 rows with three such units,
+  the log score of a fixed-effects hurdle COM-Poisson went from 0.198 to
+  0.177. `zi_count()` takes its starting values from a zero-truncated fit, so
+  a zero-inflated fit to data with such units can end at a different local
+  maximum. The mean of the positive counts of the zero-truncated and hurdle
+  Katz models (`gec()`, `hurdle_gec()`) had the same floor, at 1e-8 in the
+  fitted values; it and their scored distributions now use the closed form
+  of the probability of a positive count above `delta = 1`.
+* A count equation whose estimates do not exist (a covariate or a dummy that
+  separates rows with a zero count; two-way fixed effects with an empty unit
+  and an empty period) now reports the finite supremum of its
+  log-likelihood. Earlier versions treated the separated rows' means, below
+  1e-12, as outside the fitted range and returned a log-likelihood of minus
+  infinity with `converged = FALSE`, so `AIC()`, `compare_models()` and
+  `anova()` had nothing to work with; the coefficients of the other terms
+  were and are the same.
+* Intervals of `ame()`, `first_difference()` and `predict()` for
+  `hurdle_cpb()` fits, and for `hurdle_gec()` fits with `delta` below one,
+  are now percentile intervals over draws: each stored bootstrap draw of the
+  intensity beside a normal draw of the participation coefficients. They were
+  delta-method intervals, which depend on the step of the numerical
+  derivative where a ceiling crosses an integer (a standard error of 0.038
+  to 0.050 over step sizes in one simulated fit, against 0.037 from refits).
+* `score()`, `cv_score()` and the calibration tools leave out a held-out row
+  with a missing value in a variable of the model and report how many.
+  Before, `score()` on such `newdata` stopped with "non-conformable arrays".
+* Smaller corrections. The gamma-count distribution's support was cut short
+  for `alpha` at or below about 0.02 (1.4 percent of the probability at
+  `alpha = 0.01`), which affected its `d`, `p`, `q` and `r` functions and
+  fits there. The mean-parameterized COM-Poisson and hyper-Poisson solved
+  for their rate to an absolute tolerance, so a mean below about 1e-9 was
+  not reproduced; the tolerance is now relative. The Katz mean at a rate
+  below about 1e-8 with `delta` well above one fell short of the rate.
+  `ame()` and `predict(se.fit = TRUE)` returned standard errors of order
+  1e27 and more for rows of a fixed-effects unit with no positive count.
+  Counts above 1e8 are refused with an error; before, the fit returned
+  without a likelihood. `hurdle_cpb()` and `hurdle_gec()` with an unused
+  factor level stopped with "non-conformable arguments"; the level is now
+  dropped, and a level that only rows with a zero count have is refused by
+  name.
+
+## New features
+
+* `formula()`, `terms()`, `model.frame()` and `model.matrix()` methods for
+  every fit class, so that `update()` and packages that work from these
+  methods can use a fit. For a two-part fit, `model = "participation"`
+  (hurdles) or `model = "zero"` (zero-inflated mixtures) gives the second
+  equation. See `?model_methods`.
+* Methods for the marginaleffects package (`get_coef()`, `set_coef()`,
+  `get_vcov()`, `get_predict()`) for every fit class, so that
+  `predictions()`, `comparisons()`, `slopes()` and their averages work on a
+  fit. The parameter vector holds every equation's coefficients and the
+  dispersion parameter, so the delta method carries the dispersion
+  parameter, and an estimate equals the one `ame()` and `predict()` give. A
+  Katz fit with `delta` above one and `se = "bootstrap"` uses the covariance
+  of its stored draws. A CPB fit, and a Katz fit with `delta` below one, get
+  estimates without standard errors: their mean is kinked in the parameters
+  where a ceiling crosses an integer, so a delta-method standard error
+  depends on the differencing step; `ame()`, `first_difference()` and
+  `predict(interval = )` give their intervals from the bootstrap draws. A fit
+  with concentrated unit effects also gets estimates only, and a CPB fit on
+  the floor support is refused. See `?marginaleffects_methods`.
+* `estfun()` and `bread()` methods for `count_reg()` and `zi_count()` fits,
+  so that the covariance functions of the sandwich package (`sandwich()`,
+  `vcovCL()`, `vcovOPG()`, `vcovPL()`) work on a fit. See `?sandwich_methods`.
+* `count_reg(family = "poisson", fe = )` is fitted by iteratively reweighted
+  least squares with a closed-form covariance, in about the time of `glm()`
+  (0.1 s against 17 s at 120 units of 6 periods). The estimates and standard
+  errors agree with the earlier search to its tolerance. Clustering by the
+  fixed-effects unit now gives a message, not a warning.
+* `count_reg()` checks that the estimates of the count equation exist
+  (Santos Silva and Tenreyro 2010): a covariate, or a combination of
+  covariates, that is zero on every row with a positive count and of one
+  sign on rows with a zero count gives a warning naming the terms, and
+  `$separation` holds the separated rows of the data as supplied. A
+  fixed-effects unit with no positive count is recorded there
+  (`unit_dummies`) without a warning, whether or not it is the reference
+  level. The check uses the rows with a positive weight, and does not depend
+  on the covariates' units.
+* `screen_sensitivity()` takes a `ud_screen()` result and asks how far below
+  one a misspecified mean alone could put the at-risk statistic: it searches
+  three- and four-point designs for the deepest probability limit of the
+  statistic under an equidispersed truth with rates in the fitted range, and
+  again with the share of ones matched to the data, and validates each
+  design by simulation. `ud_screen()` stores the fitted rate range and the
+  share of ones it needs.
+* `ceiling_influence()` lists the cases that bind a CPB fit's ceiling (their
+  count is the largest the ceiling admits) and refits the model without each
+  of them, or without each cluster that holds one, reporting how the
+  dispersion parameter, the coefficients and the largest ceiling move.
+* `score()` and `cv_score()` report further scores on request (`scores =`):
+  the ignorance score, the CRPS, the Dawid-Sebastiani score, the Brier
+  score of an event (`event = "zero"`, `">= k"`, `"> k"`) and the interval
+  score with the intervals' achieved and claimed coverage. `detail = TRUE`
+  returns the forecast table, the predicted probabilities and per-count
+  scores, which `cv_score()` now keeps for the held-out rows (`forecast`).
+  Results of existing calls are unchanged.
+* `cv_score()` has validation designs for panels (`design =`): whole units
+  held out (`"unit"`), contiguous blocks of periods held out (`"period"`),
+  and a rolling origin (`"rolling"`, with `horizon`, `initial`, `step` and
+  an optional sliding `window`), in which each fit is trained on the periods
+  up to an origin and scored on a later one. The result marks the scored
+  rows whose unit or factor level has no training row.
+* Calibration of held-out forecasts: `pit()` (the non-randomized PIT and its
+  mean distribution function), `pit_hist()` on `newdata` or a `cv_score()`
+  result, `marginal_calibration()` (average predicted probability of each
+  count against its observed share, with sharpness), and
+  `calibration_test()` (the score-based test of Wei and Held 2014 for the
+  ranked probability and Dawid-Sebastiani scores, with a cluster-robust
+  form). For a fitted model with `newdata` the test adds the variance that
+  estimating the forecasts contributes (`estimation = TRUE`, from the fit's
+  covariance matrix or bootstrap draws), and it warns when that term cannot
+  be added and the scored counts exceed a quarter of the training counts,
+  or when the fit has many parameters for its training counts, which moves
+  the statistic's centre (`shift` reports an upper bound of the move).
+  The help page reports the test's rejection rates in simulation, with and
+  without the term. A held-out count outside a model's support is counted
+  and shown as a point mass at one.
+* `score_test()` tests that two forecasts of the same held-out counts have
+  the same mean score (two `cv_score()` results on the same folds or
+  origins, or two forecast tables), with variances for independent
+  differences, clustering by unit, by period or both, and a HAC variance
+  over periods. The help pages of the two tests and of `reliability()`
+  report their rejection rates in simulations, including where they fail.
+* `event_prob()` gives the predicted probability of an event of the count
+  (a zero, a count of k or more), and `reliability()` its CORP reliability
+  diagram: the isotonic recalibration curve, a consistency band, and the
+  split of the Brier score into miscalibration, discrimination and
+  uncertainty.
+* `cv_score()` with `cores` above one now works with a fitting function
+  passed by name. The argument reached the worker processes unevaluated, so
+  the name was looked up there and the folds failed (or, for a name that
+  another package also uses, ran that function). With `folds` given, the
+  result's `k` and its print now give the number of folds given, not the
+  default of the unused `k` argument.
+* `screen_influence()` recomputes the at-risk statistic of `ud_screen()`
+  without each case, or without each cluster (a country, a legislator),
+  and reports how far the statistic moves and whether any single omission
+  changes the verdict. It also splits the statistic into the shares of the
+  cases or clusters, which needs no refit.
+* `wald_test()` tests jointly that the coefficients of a set of terms are
+  zero, for every fit class, from the fit's own covariance (the covariance
+  of the stored draws for a bootstrap fit). `anova()` gives likelihood-ratio
+  tests between nested fits of one count family (`count_reg()`,
+  `zi_count()`, `hurdle_count()`) and between nested `cpb()` fits on King's
+  support. A restriction on the CPB's coefficients moves the support, so
+  its chi-squared reference rests on a simulation study of the test's size
+  (18 designs, 1,000 replications each): 5.1 percent rejections at the 5
+  percent level with one coefficient tested, 4.9 percent with two.
+
 # underdisp 0.2.1
 
 ## Tests

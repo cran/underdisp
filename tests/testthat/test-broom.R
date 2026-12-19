@@ -1,4 +1,5 @@
 test_that("broom tidiers work on a cpb fit", {
+  skip_on_cran()
   skip_if_not_installed("broom")
   set.seed(1); x <- rnorm(400)
   N <- pmax(round(exp(1.6 + 0.4 * x) / 0.5), 1); y <- rbinom(400, N, 0.5)

@@ -1,4 +1,5 @@
 test_that("first_difference decomposes into extensive and intensive margins", {
+  skip_on_cran()
   set.seed(1); n <- 700; x <- rnorm(n); z <- rnorm(n)
   yh <- rhurdle_cpb(n, exp(1.3 + 0.5 * x), 0.5, plogis(-0.2 + 0.9 * z))
   hf <- hurdle_cpb(y ~ x, data = data.frame(y = yh, x = x, z = z), participation = ~ z)

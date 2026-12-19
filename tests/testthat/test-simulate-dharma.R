@@ -44,6 +44,7 @@ d_h   <- data.frame(y = rhurdle_cpb(n, exp(1.2 + 0.3 * x), 0.5, plogis(0.2 + 0.8
                     x = x, z = z)
 
 test_that("simulate/fitted: quick smoke (cpb and count_reg, plus the DHARMa entry point)", {
+  skip_on_cran()
   f1 <- cpb(y ~ x, d_pos, truncated = TRUE, se = "none")
   expect_sim_ok(f1, d_pos$y, zt = TRUE)
   f5 <- count_reg(y ~ x, d_pos, family = "poisson", truncated = TRUE, se = "none")

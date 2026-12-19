@@ -1,7 +1,7 @@
 Package: underdisp
 Type: Package
 Title: Diagnostics and Models for Underdispersed Count Data
-Version: 0.2.1
+Version: 0.3.0
 Authors@R: person("Benjamin E.", "Bagozzi", email = "bagozzib@udel.edu",
     role = c("aut", "cre"), comment = c(ORCID = "0000-0002-6233-6453"))
 Description: Tools for detecting and modeling underdispersion in count data
@@ -30,7 +30,8 @@ Imports: Rcpp, stats, MASS, VGAM, graphics, methods, numDeriv, parallel
 LinkingTo: Rcpp
 Suggests: sandwich, pscl, DHARMa, testthat (>= 3.0.0), knitr,
         rmarkdown, broom, modelsummary, texreg, gamlss.dist, rmutil,
-        glmmTMB, DGLMExtPois, ewp
+        glmmTMB, DGLMExtPois, ewp, scoringRules, marginaleffects,
+        reliabilitydiag, lpSolve
 VignetteBuilder: knitr
 RoxygenNote: 7.3.3
 URL: https://CRAN.R-project.org/package=underdisp,
@@ -39,9 +40,9 @@ URL: https://CRAN.R-project.org/package=underdisp,
 BugReports: https://github.com/bagozzib/underdisp/issues
 Config/testthat/edition: 3
 NeedsCompilation: yes
-Packaged: 2026-11-09 17:23:39 UTC; bagoz
+Packaged: 2026-12-19 16:30:35 UTC; bagoz
 Author: Benjamin E. Bagozzi [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-6233-6453>)
 Maintainer: Benjamin E. Bagozzi <bagozzib@udel.edu>
 Repository: CRAN
-Date/Publication: 2026-11-12 14:30:02 UTC
+Date/Publication: 2026-12-19 22:50:02 UTC

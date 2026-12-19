@@ -39,6 +39,7 @@ test_that("a fixed-effects first difference recenters the draws on the estimate 
 })
 
 test_that("the delta method of the count families includes the dispersion parameter", {
+  skip_on_cran()
   set.seed(4); n <- 300; x <- rnorm(n); z <- rnorm(n)
   d <- data.frame(y = rgammacount(n, exp(1 + 0.4 * x), alpha = 2), x = x, z = z)
   m <- count_reg(y ~ x + z, d, family = "gammacount")
@@ -220,6 +221,7 @@ test_that("the alpha-limit columns of implied_ceiling(), and alpha's interval wi
 })
 
 test_that("Pearson residuals, the dispersion's direction in glance(), and tidy() intervals", {
+  skip_on_cran()
   skip_if_not_installed("broom")
   set.seed(12); n <- 250; x <- rnorm(n); d <- data.frame(y = rcpb(n, exp(1.4 + 0.3 * x), 0.5), x = x)
   g <- gec(y ~ x, d); m <- count_reg(y ~ x, d, family = "gammacount")
@@ -267,6 +269,7 @@ test_that("delta-method intervals do not depend on a covariate's units", {
 })
 
 test_that("ame() weights its average, and refuses the floor support's slope", {
+  skip_on_cran()
   set.seed(2); tab <- data.frame(x = rep(c(-1, 0, 1), 4), y = rpois(12, 3)); tab$w <- sample(1:9, 12, TRUE)
   fw <- count_reg(y ~ x, tab, family = "poisson", weights = "w")
   ex <- tab[rep(seq_len(nrow(tab)), tab$w), ]

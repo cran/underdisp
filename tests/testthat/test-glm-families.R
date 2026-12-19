@@ -58,6 +58,7 @@ test_that("robust and cluster SE match sandwich", {
 })
 
 test_that("zi_count and hurdle_count match pscl", {
+  skip_on_cran()
   skip_if_not_installed("pscl")
   set.seed(11); n <- 1200; x <- rnorm(n); z <- rnorm(n)
   pistar <- plogis(-0.5 + 0.9 * z); mu <- exp(0.6 + 0.5 * x)

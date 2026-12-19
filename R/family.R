@@ -61,13 +61,13 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
   aic <- function(ll, df) -2 * ll + 2 * df
   bic <- function(ll, df) -2 * ll + df * log(n)
 
-  ## log score, RPS, and fitted zero share from an n x (kmax+1) pmf matrix
-  scr <- function(P) {
-    yk <- pmin(y, kmax)
-    ls <- -mean(log(pmax(P[cbind(seq_len(n), yk + 1L)], 1e-12)))
-    cdf <- t(apply(P, 1, cumsum))
-    ind <- outer(yk, 0:kmax, function(a, b) as.numeric(a <= b))
-    c(logscore = ls, rps = mean(rowSums((cdf - ind)^2)), zero_fit = mean(P[, 1]))
+  ## log score, RPS over the whole support (as score() computes it), and fitted
+  ## zero share, from a function of K that returns the n x (K+1) pmf matrix
+  yi <- as.integer(y)
+  scr <- function(pf) {
+    s <- .ud_scores(function(K) list(y = yi, P = pf(K)), kmax)
+    .ud_scores_warn(s)
+    c(logscore = mean(s$logscore_i), rps = mean(s$rps_i), zero_fit = mean(s$p0))
   }
 
   rows <- list(); nu <- NA_real_; alpha <- NA_real_
@@ -75,15 +75,15 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
   ## Poisson
   pois <- stats::glm(formula, data = data, family = stats::poisson())
   p <- length(stats::coef(pois)); llp <- as.numeric(stats::logLik(pois))
-  Pp <- t(vapply(stats::fitted(pois), function(m) stats::dpois(0:kmax, m), numeric(kmax + 1)))
+  Pp <- function(K) t(vapply(stats::fitted(pois), function(m) stats::dpois(0:K, m), numeric(K + 1)))
   rows$Poisson <- c(df = p, logLik = llp, AIC = aic(llp, p), BIC = bic(llp, p), scr(Pp), converged = isTRUE(pois$converged))
 
   ## Negative binomial
   nb <- tryCatch(suppressWarnings(MASS::glm.nb(formula, data = data)), error = function(e) NULL)
   if (!is.null(nb)) {
     lln <- as.numeric(stats::logLik(nb))
-    Pn <- t(vapply(stats::fitted(nb), function(m) stats::dnbinom(0:kmax, mu = m, size = nb$theta),
-                   numeric(kmax + 1)))
+    Pn <- function(K) t(vapply(stats::fitted(nb), function(m) stats::dnbinom(0:K, mu = m, size = nb$theta),
+                   numeric(K + 1)))
     rows$NegBinomial <- c(df = p + 1, logLik = lln, AIC = aic(lln, p + 1), BIC = bic(lln, p + 1), scr(Pn),
                           converged = isTRUE(nb$converged))
   }
@@ -94,7 +94,7 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
                  error = function(e) NULL)
   if (!is.null(cc) && is.finite(cc$loglik) && cc$loglik > -1e9) {
     famc <- .count_fam("compois"); rate <- exp(cc$linear.predictors)
-    Pcmp <- t(vapply(rate, function(l) famc$pvec(l, cc$theta, kmax), numeric(kmax + 1)))
+    Pcmp <- function(K) t(vapply(rate, function(l) famc$pvec(l, cc$theta, K), numeric(K + 1)))
     rows$`COM-Poisson` <- c(df = cc$df, logLik = cc$loglik, AIC = aic(cc$loglik, cc$df),
                             BIC = bic(cc$loglik, cc$df), scr(Pcmp), converged = isTRUE(cc$converged))
     nu <- cc$theta
@@ -106,7 +106,7 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
   cpb_ok <- !is.null(cf) && is.finite(cf$loglik) && cf$loglik > -1e9
   if (cpb_ok) {
     lambda <- as.numeric(exp(cf$X %*% cf$coefficients))
-    Pc <- t(vapply(lambda, .cpb_pmf1, numeric(kmax + 1), alpha = cf$alpha, kmax = kmax, truncated = FALSE,
+    Pc <- function(K) t(vapply(lambda, .cpb_pmf1, numeric(K + 1), alpha = cf$alpha, kmax = K, truncated = FALSE,
                    support = support))
     rows$CPB <- c(df = cf$df, logLik = cf$loglik, AIC = aic(cf$loglik, cf$df),
                   BIC = bic(cf$loglik, cf$df), scr(Pc), converged = isTRUE(cf$converged))
@@ -118,7 +118,7 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
                  error = function(e) NULL)
   gec_delta <- NA_real_
   if (!is.null(gf) && is.finite(gf$loglik) && gf$loglik > -1e9) {
-    Pg <- gec_pmf_cpp(as.numeric(exp(gf$X %*% gf$coefficients)), gf$delta, kmax, gf$max.support)
+    Pg <- function(K) .gec_pmf_k(as.numeric(exp(gf$X %*% gf$coefficients)), gf$delta, K, gf$max.support)
     rows$GEC <- c(df = gf$df, logLik = gf$loglik, AIC = aic(gf$loglik, gf$df),
                   BIC = bic(gf$loglik, gf$df), scr(Pg), converged = isTRUE(gf$converged))
     gec_delta <- gf$delta
@@ -131,7 +131,7 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
     if (!is.null(hc)) {
       dfh <- .ud_twopart_df(hc)
       llh <- as.numeric(stats::logLik(hc$participation)) + hc$intensity$loglik
-      Ph  <- .pmf_and_y(hc, kmax)$P
+      Ph  <- function(K) .pmf_and_y(hc, K)$P
       rows$`Hurdle-CPB` <- c(df = dfh, logLik = llh, AIC = aic(llh, dfh), BIC = bic(llh, dfh), scr(Ph),
                              converged = isTRUE(hc$converged))
     }
@@ -140,7 +140,7 @@ compare_dispersion <- function(formula, data, max.support = NULL, hurdle = FALSE
   if (isTRUE(zi) && obs_zero > 0) {
     zc <- tryCatch(.ud_quiet_guard(zi_cpb(formula, data = data, support = support)), error = function(e) NULL)
     if (!is.null(zc)) {
-      Pz <- .pmf_and_y(zc, kmax)$P
+      Pz <- function(K) .pmf_and_y(zc, K)$P
       rows$`ZI-CPB` <- c(df = zc$df, logLik = zc$loglik, AIC = aic(zc$loglik, zc$df),
                          BIC = bic(zc$loglik, zc$df), scr(Pz), converged = isTRUE(zc$converged))
     }

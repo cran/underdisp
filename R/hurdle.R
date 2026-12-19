@@ -202,6 +202,7 @@ hurdle_cpb <- function(formula, data, participation = NULL, fe = NULL, part_fe =
   ## per-observation intensity lambda (fixed-effects-aware) and a reference
   ## profile, for calibration and the first-difference decomposition
   Xall <- stats::model.matrix(stats::delete.response(stats::terms(formula)), data)
+  if (is.null(fe)) Xall <- .ud_intensity_design(Xall, ifit$coefficients)
   beta <- ifit$coefficients
   off_all <- if (is.null(offset)) 0 else if (is.character(offset)) as.numeric(data[[offset]]) else as.numeric(offset)
   if (is.null(fe)) {

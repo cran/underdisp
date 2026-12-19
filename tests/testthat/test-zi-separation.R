@@ -58,6 +58,7 @@ test_that("the restart keeps a better point, checks again, and stops when it no 
 })
 
 test_that("zi_cpb's restart path re-polishes from a moved zero equation back to the maximum", {
+  skip_on_cran()
   set.seed(1); n <- 400; x <- rnorm(n); z <- rnorm(n)
   y <- rzicpb(n, lambda = exp(1.3 + 0.5 * x), alpha = 0.5, pi = plogis(-0.5 + 0.8 * z))
   d <- data.frame(y, x, z)
@@ -71,6 +72,7 @@ test_that("zi_cpb's restart path re-polishes from a moved zero equation back to 
 })
 
 test_that("zi_count() warns, stores the check, and prints a note", {
+  skip_on_cran()
   d <- zi_sep_designs()
   expect_warning(f <- zi_count(y ~ x, d$classic, family = "poisson", zero = ~ zb + z, se = "none"), "separated or nearly so")
   expect_identical(f$separation$diverging, "zb")
@@ -94,6 +96,7 @@ test_that("a fit to data with no inflation is near the boundary, not separated",
 })
 
 test_that("a unit with no positive count is a boundary of its own effect, not separation", {
+  skip_on_cran()
   set.seed(5); nu <- 30; tt <- 8; u <- rep(seq_len(nu), each = tt); x <- rnorm(nu * tt); z <- rnorm(nu * tt)
   y <- ifelse(rbinom(nu * tt, 1, plogis(-0.8 + 0.6 * z)) == 1, 0L, rpois(nu * tt, exp(0.8 + 0.3 * x)))
   y[u <= 5] <- 0L                                         # five units with no positive count

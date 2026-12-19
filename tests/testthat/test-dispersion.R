@@ -21,6 +21,7 @@ test_that("the LR test equals twice the log-likelihood gap to the Poisson refit"
 })
 
 test_that("boundary nulls bootstrap by default; B = 0 gives the one-sided Self-Liang mixture", {
+  skip_on_cran()
   f <- cpb(y ~ x, d_gc, truncated = FALSE, se = "none")
   dt <- dispersion_test(f, B = 0)
   expect_true(dt$boundary)
@@ -127,6 +128,7 @@ test_that("the dispersion profile recovers a constant ratio for CPB data", {
 })
 
 test_that("a CPB stopped by the support guard reports the boundary value; a shortfall has no p-value", {
+  skip_on_cran()
   set.seed(3); xx <- rnorm(300)
   pd <- data.frame(y = rpois(300, exp(1 + 0.3 * xx)), x = xx)
   ## King's CPB reaches the Poisson limit itself: the boundary value 0, with no guard involved

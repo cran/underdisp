@@ -1,4 +1,5 @@
 test_that("hurdle_cpb recovers participation and intensity parameters", {
+  skip_on_cran()
   set.seed(1)
   n <- 1200; x <- rnorm(n); z <- rnorm(n)
   y <- rhurdle_cpb(n, lambda = exp(1.3 + 0.5 * x), alpha = 0.5,

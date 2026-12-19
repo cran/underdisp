@@ -44,7 +44,7 @@ predict.hurdle_count <- function(object, newdata = NULL,
   }
   bad <- is.na(mu) | is.na(p); mu[bad] <- 1                    # a missing covariate predicts NA
   if (type == "participation") return(.ud_mask(as.numeric(p), bad))
-  ztmean <- .ud_mask(fam$meanfun(mu, object$theta) / pmax(1 - fam$p0(mu, object$theta), 1e-12), bad)   # E(Y | Y > 0)
+  ztmean <- .ud_mask(.zt_mean(fam, mu, object$theta), bad)   # E(Y | Y > 0)
   if (type == "intensity") return(ztmean)
   as.numeric(p) * ztmean                                 # marginal E(Y)
 }

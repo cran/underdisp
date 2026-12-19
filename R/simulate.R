@@ -251,19 +251,14 @@ fitted.hurdle_cpb <- function(object, ...)
 #' @rdname fitted.underdisp
 #' @method fitted hurdle_gec
 #' @export
-fitted.hurdle_gec <- function(object, ...) {
-  p0 <- gec_pmf_cpp(object$lambda_full, object$delta, 0L, object$max.support)[, 1]
-  object$p_full * gec_mean_cpp(object$lambda_full, object$delta, object$max.support) / pmax(1 - p0, 1e-12)   # exact E(Y | Y >= 1)
-}
+fitted.hurdle_gec <- function(object, ...)
+  object$p_full * .gec_zt_mean(object$lambda_full, object$delta, object$max.support)   # P(Y > 0) * E(Y | Y >= 1)
 
 #' @rdname fitted.underdisp
 #' @method fitted hurdle_count
 #' @export
-fitted.hurdle_count <- function(object, ...) {
-  fam <- .count_fam(object$family)
-  object$p_full * fam$meanfun(object$lambda_full, object$theta) /
-    pmax(1 - fam$p0(object$lambda_full, object$theta), 1e-12)
-}
+fitted.hurdle_count <- function(object, ...)
+  object$p_full * .zt_mean(.count_fam(object$family), object$lambda_full, object$theta)   # P(Y > 0) * E(Y | Y >= 1)
 
 #' @rdname fitted.underdisp
 #' @method fitted zi_cpb

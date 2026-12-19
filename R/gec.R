@@ -14,11 +14,55 @@
                  "not the data. Raise max.support.", call. = FALSE)
   b
 }
+## The Katz pmf matrix over 0..kmax for scoring. The recursion refuses a table longer than `max.support` on
+## an unbounded support (the guard), so a longer table is the table to `max.support` with zeros beyond it:
+## a row the guard admits has no probability there to relative precision, and a row it refuses stays NA.
+.gec_pmf_k <- function(mu, delta, kmax, max.support) {
+  ms <- as.integer(max.support); k <- as.integer(kmax)
+  P <- gec_pmf_cpp(mu, delta, min(k, ms), ms)
+  if (k > ms) { P <- cbind(P, matrix(0, nrow(P), k - ms)); P[is.na(P[, 1L]), ] <- NA_real_ }
+  P
+}
+## 1 - P(0) of the Katz family at rate mu. For delta >= 1 it has a closed form with no subtraction,
+## P(0) = delta^(-mu / (delta - 1)) (exp(-mu) at delta = 1), which matters at a small rate: the positive
+## counts then tend to the logarithmic series, not to a point mass. For delta < 1 the support is finite
+## and a small 1 - P(0) means a small rate with nearly all the positive mass on one; below 1e-6 the
+## positive probabilities are summed. NA where the support guard binds.
+.gec_ztq <- function(mu, delta, max.support, p0 = NULL) {
+  ms <- as.integer(max.support)
+  if (is.null(p0)) p0 <- gec_pmf_cpp(mu, delta, 0L, ms)[, 1]
+  if (delta >= 1) {
+    q <- -expm1(-mu * (if (delta > 1) log(delta) / (delta - 1) else 1))
+    q[is.na(p0)] <- NA_real_
+    return(q)
+  }
+  q <- 1 - p0
+  s <- which(is.finite(q) & q < 1e-6)
+  if (length(s)) q[s] <- rowSums(gec_pmf_cpp(mu[s], delta, as.integer(min(ms, 30L)), ms)[, -1L, drop = FALSE])
+  q
+}
+## E(Y | Y >= 1) of the Katz family at rate mu: the mean over 1 - P(0) (.gec_ztq). For delta < 1 at a
+## 1 - P(0) below 1e-6 it is taken from the pmf itself. A rate at which every positive probability
+## underflows gives NA.
+.gec_zt_mean <- function(mu, delta, max.support, p0 = NULL) {
+  ms <- as.integer(max.support)
+  m <- gec_mean_cpp(mu, delta, ms)
+  if (is.null(p0)) p0 <- gec_pmf_cpp(mu, delta, 0L, ms)[, 1]
+  q <- .gec_ztq(mu, delta, ms, p0); out <- m / q
+  s <- if (delta < 1) which(is.finite(q) & 1 - p0 < 1e-6 & !is.na(m)) else integer(0)
+  if (length(s)) {
+    K <- as.integer(min(ms, 30L))
+    P <- gec_pmf_cpp(mu[s], delta, K, ms); qs <- rowSums(P[, -1L, drop = FALSE])
+    out[s] <- ifelse(qs > 0, as.numeric(P %*% (0:K)) / qs, NA_real_)
+  }
+  out[!is.na(q) & q <= 0] <- NA_real_
+  out
+}
 .gec_mean_guarded <- function(mu, delta, max.support, truncated, p0fun = NULL) {
   m <- gec_mean_cpp(mu, delta, as.integer(max.support))
   if (anyNA(m)) warning(sum(is.na(m)), " prediction(s) lie beyond max.support (", max.support,
                         ") and are NA; raise max.support.", call. = FALSE)
-  if (truncated) { p0 <- p0fun(); m <- m / pmax(1 - p0, 1e-8) }
+  if (truncated) m <- .gec_zt_mean(mu, delta, max.support, p0fun())
   m
 }
 
@@ -140,7 +184,7 @@ gec <- function(formula, data, truncated = FALSE, se = c("none", "bootstrap"), B
   beta   <- setNames(fit$par[1:p], colnames(X)); delta <- exp(fit$par[p + 1]); loglik <- -fit$value
   mu     <- as.numeric(exp(off + X %*% beta))
   fitted <- if (!truncated) gec_mean_cpp(mu, delta, ms)
-            else { p0 <- gec_lp0_cpp(c(beta, log(delta)), X, Y, off, ms)[, 2]; gec_mean_cpp(mu, delta, ms) / pmax(1 - p0, 1e-8) }
+            else .gec_zt_mean(mu, delta, ms, gec_lp0_cpp(c(beta, log(delta)), X, Y, off, ms)[, 2])
   support_binding <- .gec_guard_binding(mu, delta, ms)
 
   se.beta <- setNames(rep(NA_real_, p), colnames(X)); se.delta <- NA_real_; boot <- NULL; ci.beta <- NULL

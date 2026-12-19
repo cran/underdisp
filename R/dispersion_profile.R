@@ -35,14 +35,15 @@
   } else if (inherits(fit, "count_reg")) {
     fam <- .count_fam(fit$family); mu <- fit$mu                # natural parameter
     list(mean = fam$meanfun(mu, fit$theta), var = fam$varfun(mu, fit$theta),
-         p0 = fam$p0(mu, fit$theta), truncated = isTRUE(fit$truncated))
+         p0 = fam$p0(mu, fit$theta), q = .zt_q(fam, mu, fit$theta), truncated = isTRUE(fit$truncated))
   } else stop("dispersion_profile() takes single-equation fits: cpb, cpb_fe, gec, gec_fe, or count_reg.")
 }
 
 ## conditional (zero-truncated) mean and variance from the untruncated moments
 .disp_condition <- function(m) {
   if (!m$truncated) return(list(mean = m$mean, var = m$var))
-  q <- pmax(1 - m$p0, 1e-12)
+  q <- if (is.null(m$q)) pmax(1 - m$p0, 1e-12) else m$q        # count families: 1 - P(0) without cancellation
+  if (any(z <- !is.na(q) & q <= 0)) return(list(mean = ifelse(z, 1, m$mean / q), var = ifelse(z, 0, (m$var + m$mean^2) / q - (m$mean / q)^2)))
   e1 <- m$mean / q; e2 <- (m$var + m$mean^2) / q
   list(mean = e1, var = e2 - e1^2)
 }

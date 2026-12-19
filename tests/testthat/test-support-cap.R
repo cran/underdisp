@@ -39,6 +39,7 @@ test_that("a ceiling that is an exact integer keeps its own count feasible", {
 })
 
 test_that("fits whose dispersion is driven to the equidispersed limit still return", {
+  skip_on_cran()
   ## Overdispersed data give alpha nowhere to go but its upper limit, which is where the ceiling diverges.
   ## The warning about the support guard is the expected outcome here, not the thing under test.
   set.seed(4); n <- 200; x <- rnorm(n)

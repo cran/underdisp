@@ -12,6 +12,7 @@ test_that("the inner search finds a unit's supremum at ceilings in the hundreds"
 })
 
 test_that("count-family covariances are finite at large fitted means", {
+  skip_on_cran()
   set.seed(4); n <- 300; x <- rnorm(n); d <- data.frame(y = rpois(n, exp(7 + 0.3 * x)), x = x)
   f <- count_reg(y ~ x, d, family = "gammacount")
   expect_true(all(is.finite(f$se.beta)))
@@ -26,6 +27,7 @@ test_that("the COM-Poisson mean parameterization is right at strong underdispers
 })
 
 test_that("the GEC support guard refuses instead of renormalizing", {
+  skip_on_cran()
   set.seed(3); n <- 200; x <- rnorm(n); d <- data.frame(y = rpois(n, exp(3 + 0.5 * x)), x = x)
   g <- gec(y ~ x, d, se = "none", max.support = 500)
   expect_false(g$support_binding)
@@ -36,14 +38,14 @@ test_that("the GEC support guard refuses instead of renormalizing", {
   expect_error(gec(y ~ x, d, se = "none", max.support = 60), "max.support")
 })
 
-test_that("a matched-family fit that never leaves the infeasible plateau is not converged", {
+test_that("counts beyond the families' mean wall are refused before a fit is tried", {
   ## the family's mean wall is 1e8: counts near 3e8 leave no finite point for the optimizer
   set.seed(5); n <- 60; x <- rnorm(n); d <- data.frame(y = rpois(n, 3e8), x = x)
-  expect_warning(f <- count_reg(y ~ x, d, family = "poisson", se = "none"), "did not converge")
-  expect_false(f$converged); expect_equal(f$loglik, -Inf)
+  expect_error(count_reg(y ~ x, d, family = "poisson", se = "none"), "above 1e8")
 })
 
 test_that("zi_count reaches pscl's optimum and does not depend on a covariate's units (battery)", {
+  skip_on_cran()
   ## a design like lme4's grouseticks: a covariate in the hundreds in both equations
   set.seed(8); n <- 400; h <- runif(n, 400, 550)
   y <- ifelse(runif(n) < plogis(-11.6 + 0.024 * h), 0L, rpois(n, exp(9.9 - 0.017 * h)))

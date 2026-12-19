@@ -647,11 +647,11 @@ respects it, since its likelihood forbids exceedance.
 it.</p>
 <div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="fu">compare_dispersion</span>(y <span class="sc">~</span> x, <span class="at">data =</span> d)<span class="sc">$</span>table</span>
 <span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="co">#&gt;             df    logLik      AIC      BIC logscore       rps    zero_fit</span></span>
-<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="co">#&gt; Poisson      2 -798.9009 1601.802 1609.785 1.997252 0.9855061 0.024243957</span></span>
-<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a><span class="co">#&gt; NegBinomial  3 -798.9042 1603.808 1615.783 1.997261 0.9855095 0.024244780</span></span>
-<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a><span class="co">#&gt; COM-Poisson  3 -772.0096 1550.019 1561.994 1.930024 0.9631112 0.009312565</span></span>
-<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co">#&gt; CPB          3 -769.7769 1545.554 1557.528 1.924442 0.9644026 0.010538425</span></span>
-<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co">#&gt; GEC          3 -769.7769 1545.554 1557.528 1.924442 0.9644021 0.010539387</span></span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="co">#&gt; Poisson      2 -798.9009 1601.802 1609.785 1.997252 0.9855709 0.024243957</span></span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a><span class="co">#&gt; NegBinomial  3 -798.9042 1603.808 1615.783 1.997261 0.9855744 0.024244780</span></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a><span class="co">#&gt; COM-Poisson  3 -772.0096 1550.019 1561.994 1.930024 0.9631160 0.009312565</span></span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co">#&gt; CPB          3 -769.7769 1545.554 1557.528 1.924442 0.9644088 0.010538425</span></span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co">#&gt; GEC          3 -769.7769 1545.554 1557.528 1.924442 0.9644083 0.010539387</span></span>
 <span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a><span class="co">#&gt;             converged</span></span>
 <span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a><span class="co">#&gt; Poisson          TRUE</span></span>
 <span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a><span class="co">#&gt; NegBinomial      TRUE</span></span>
@@ -694,13 +694,13 @@ them next to the CPB on one footing.</p>
 <span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a>)</span>
 <span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a><span class="fu">do.call</span>(compare_models, fits)</span>
 <span id="cb13-12"><a href="#cb13-12" tabindex="-1"></a><span class="co">#&gt;             df    logLik      AIC      BIC logscore      rps truncated</span></span>
-<span id="cb13-13"><a href="#cb13-13" tabindex="-1"></a><span class="co">#&gt; CPB          3 -297.1659 600.3318 609.3637 1.981106 1.018841     FALSE</span></span>
-<span id="cb13-14"><a href="#cb13-14" tabindex="-1"></a><span class="co">#&gt; GenPoisson   3 -297.4525 600.9050 609.9369 1.983017 1.018599     FALSE</span></span>
-<span id="cb13-15"><a href="#cb13-15" tabindex="-1"></a><span class="co">#&gt; GammaCount   3 -299.0185 604.0369 613.0688 1.993456 1.018395     FALSE</span></span>
-<span id="cb13-16"><a href="#cb13-16" tabindex="-1"></a><span class="co">#&gt; COM-Poisson  3 -299.2068 604.4135 613.4454 1.994712 1.019137     FALSE</span></span>
-<span id="cb13-17"><a href="#cb13-17" tabindex="-1"></a><span class="co">#&gt; DoublePois   3 -299.9026 605.8053 614.8372 1.999351 1.019015     FALSE</span></span>
-<span id="cb13-18"><a href="#cb13-18" tabindex="-1"></a><span class="co">#&gt; Poisson      2 -305.3268 614.6535 620.6748 2.035512 1.029690     FALSE</span></span>
-<span id="cb13-19"><a href="#cb13-19" tabindex="-1"></a><span class="co">#&gt; NB           3 -305.3268 616.6535 625.6854 2.035512 1.029689     FALSE</span></span>
+<span id="cb13-13"><a href="#cb13-13" tabindex="-1"></a><span class="co">#&gt; CPB          3 -297.1659 600.3318 609.3637 1.981106 1.020038     FALSE</span></span>
+<span id="cb13-14"><a href="#cb13-14" tabindex="-1"></a><span class="co">#&gt; GenPoisson   3 -297.4525 600.9050 609.9369 1.983017 1.019792     FALSE</span></span>
+<span id="cb13-15"><a href="#cb13-15" tabindex="-1"></a><span class="co">#&gt; GammaCount   3 -299.0185 604.0369 613.0688 1.993456 1.019440     FALSE</span></span>
+<span id="cb13-16"><a href="#cb13-16" tabindex="-1"></a><span class="co">#&gt; COM-Poisson  3 -299.2068 604.4135 613.4454 1.994712 1.020357     FALSE</span></span>
+<span id="cb13-17"><a href="#cb13-17" tabindex="-1"></a><span class="co">#&gt; DoublePois   3 -299.9026 605.8053 614.8372 1.999351 1.020387     FALSE</span></span>
+<span id="cb13-18"><a href="#cb13-18" tabindex="-1"></a><span class="co">#&gt; Poisson      2 -305.3268 614.6535 620.6748 2.035512 1.031961     FALSE</span></span>
+<span id="cb13-19"><a href="#cb13-19" tabindex="-1"></a><span class="co">#&gt; NB           3 -305.3268 616.6535 625.6854 2.035512 1.031960     FALSE</span></span>
 <span id="cb13-20"><a href="#cb13-20" tabindex="-1"></a><span class="co">#&gt;             separated</span></span>
 <span id="cb13-21"><a href="#cb13-21" tabindex="-1"></a><span class="co">#&gt; CPB             FALSE</span></span>
 <span id="cb13-22"><a href="#cb13-22" tabindex="-1"></a><span class="co">#&gt; GenPoisson      FALSE</span></span>

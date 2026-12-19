@@ -154,6 +154,27 @@ evaluated once with their total weight, so an intercept-only or
 few-category design costs as many evaluations as it has distinct rows.
 \code{se = "robust"} and \code{"cluster"} add numerical scores at the same cost per
 parameter.
+
+The Poisson with unit dummies (\code{family = "poisson"} with \code{fe}) is fitted by
+iteratively reweighted least squares with a closed-form covariance, so it
+takes about the time of \code{glm()}.
+
+The estimates of a count equation do not exist when a covariate, or a
+combination of covariates, is zero on every row with a positive count and
+of one sign on rows with a zero count: the likelihood then rises as those
+rows' means go to zero (Santos Silva and Tenreyro 2010). The fit checks for
+this and warns, naming the terms, and \verb{$separation} holds the separated
+rows of \code{data}. A fixed-effects unit with no positive count is the same
+case for its own dummy, whether or not it is the reference level; it is
+recorded in \verb{$separation$unit_dummies}
+without a warning, and the other coefficients are unaffected. The
+log-likelihood reported for a fit with separated rows is its supremum, the
+value it approaches as those rows' means go to zero, so information criteria
+and likelihood-ratio tests remain defined; \verb{$separation$converged} is
+\code{FALSE} if the check could not prove that it found every separated row. The
+check uses the rows with a positive weight and is
+not made for a zero-truncated fit, which has no zero counts. Counts above
+1e8 are outside the means the families are fitted on and are refused.
 }
 
 \examples{
@@ -165,6 +186,9 @@ m
 compare_models(poisson = count_reg(y ~ x, d, family = "poisson"), gammacount = m)
 }
 \references{
+Santos Silva, J. M. C. and Tenreyro, S. (2010). On the existence
+of the maximum likelihood estimates in Poisson regression.
+\emph{Economics Letters}, 107(2), 310-312.
 King, G. and Roberts, M. E. (2015). How robust standard errors
 expose methodological problems they do not fix, and what to do about it.
 \emph{Political Analysis}, 23(2), 159-179.

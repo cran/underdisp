@@ -183,12 +183,14 @@ print.ud_irr <- function(x, digits = 3, ...) {
 ## names parameters the draws do not carry (a zero_fe fit's unit dummies, which
 ## are not the same units across replicates), held at their estimates. The
 ## standard error is the draws' standard deviation, or the delta method's.
+## `rich`: the Richardson iterations of the delta method's derivative (two
+## evaluations of `qfun` per parameter and iteration).
 ## `each`: the quantities (predictions, one per row) take their draws one by one,
 ## each over the draws at which it is finite; otherwise a draw at which any
 ## quantity is not finite is dropped for all of them.
 ## ---------------------------------------------------------------------------
 .qoi_ci <- function(qfun, theta, draws = NULL, vc = NULL, level = 0.95, recenter = FALSE, hold = character(0),
-                    each = FALSE, bounds = NULL) {
+                    each = FALSE, bounds = NULL, rich = 4L) {
   q0 <- qfun(theta); k <- length(q0); a <- (1 - level) / 2
   if (!is.null(draws)) {
     for (h in setdiff(intersect(hold, names(theta)), colnames(draws)))
@@ -228,9 +230,12 @@ print.ud_irr <- function(x, digits = 3, ...) {
     ## Richardson extrapolation), so it does not depend on the covariates' units: a step relative to the
     ## parameter's value moves the linear index by a hundred or more for a coefficient on a covariate in persons
     dv <- diag(V); bad <- !is.finite(dv) | dv <= 0               # a generalized inverse can leave a negative variance
-    s <- numeric(length(dv)); s[!bad] <- sqrt(dv[!bad]); s[bad] <- pmax(abs(theta[bad]), 1) * 1e-2
+    ## A parameter that has run toward minus infinity (the dummy of a unit with no positive count) has a standard
+    ## error of 1e5 or more, and a step of that size overflows the quantity; the step is held to the larger of the
+    ## parameter's size and one.
+    s <- numeric(length(dv)); s[!bad] <- pmin(sqrt(dv[!bad]), pmax(abs(theta[!bad]), 1)); s[bad] <- pmax(abs(theta[bad]), 1) * 1e-2
     G <- tryCatch(sweep(matrix(numDeriv::jacobian(function(u) qfun(theta + u * s), rep(0, length(theta)),
-                                                  method.args = list(eps = 1e-3, d = 1e-4, zero.tol = Inf, r = 4,
+                                                  method.args = list(eps = 1e-3, d = 1e-4, zero.tol = Inf, r = rich,
                                                                      v = 2)), nrow = k), 2L, s, "/"),
                   error = function(e) NULL)
     if (!is.null(G)) {
@@ -364,7 +369,7 @@ print.ud_irr <- function(x, digits = 3, ...) {
     d <- th[[".disp"]]; base <- off + if (fe) th[[".fe_ref"]] else 0
     mu <- exp(base + c(.fd_index(replace(x0, variable, from), th), .fd_index(replace(x0, variable, to), th)))
     m <- gec_mean_cpp(mu, d, ms)
-    if (tr) m <- m / pmax(1 - gec_pmf_cpp(mu, d, 0L, ms)[, 1], 1e-12)          # E(Y | Y > 0)
+    if (tr) m <- .gec_zt_mean(mu, d, ms)                                       # E(Y | Y > 0)
     list(from = m[1L], to = m[2L])
   }
   c(list(component = "mean", lev = lev), .qoi_unc(.qoi_par(object)))
@@ -380,7 +385,7 @@ print.ud_irr <- function(x, digits = 3, ...) {
     tn <- if (fam$nshape) unname(fam$shape_inv(th[sh])) else NA_real_
     mu <- exp(off + c(.fd_index(replace(x0, variable, from), th), .fd_index(replace(x0, variable, to), th)))
     m <- fam$meanfun(mu, tn)
-    if (isTRUE(object$truncated)) m <- m / pmax(1 - fam$p0(mu, tn), 1e-12)   # E(Y | Y > 0)
+    if (isTRUE(object$truncated)) m <- .zt_mean(fam, mu, tn)   # E(Y | Y > 0)
     list(from = m[1L], to = m[2L])
   }
   c(list(component = "mean", lev = lev), .qoi_unc(.qoi_par(object)))
@@ -410,7 +415,7 @@ print.ud_irr <- function(x, digits = 3, ...) {
   pfun <- function(z, th) linkinv(.fd_index(z, th, "participation:"))
   mfun <- function(x, th) {
     tn <- if (fam$nshape) unname(fam$shape_inv(th[sh])) else NA_real_; lam <- exp(base + .fd_index(x, th, "intensity:"))
-    fam$meanfun(lam, tn) / pmax(1 - fam$p0(lam, tn), 1e-12)                                    # E(Y | Y > 0)
+    .zt_mean(fam, lam, tn)                                                                     # E(Y | Y > 0)
   }
   c(list(component = c("participation", "intensity", "marginal"), lev = .fd_twopart_lev(P, pfun, mfun, `*`)),
     .qoi_unc(.qoi_par(object)))
@@ -446,7 +451,7 @@ print.ud_irr <- function(x, digits = 3, ...) {
   pfun <- function(z, th) linkinv(.fd_index(z, th, "participation:"))
   mfun <- function(x, th) {                                                        # E(Y | Y > 0)
     mu <- exp(object$int_fe_ref + .fd_index(x, th, "intensity:")); d <- th[["delta"]]
-    gec_mean_cpp(mu, d, ms) / pmax(1 - gec_pmf_cpp(mu, d, 0L, ms)[, 1], 1e-12)
+    .gec_zt_mean(mu, d, ms)
   }
   c(list(component = c("participation", "intensity", "marginal"), lev = .fd_twopart_lev(P, pfun, mfun, `*`)),
     .qoi_unc(.qoi_par(object)))
@@ -496,4 +501,24 @@ print.ud_irr <- function(x, digits = 3, ...) {
     pt$method <- sprintf("bootstrap (refit, B=%d)", B)
   }
   pt
+}
+
+## Joint draws of a hurdle's parameters when its intensity's inference is a bootstrap: each stored draw of the
+## intensity (coefficients and dispersion) beside a normal draw of the participation coefficients from their
+## covariance. The hurdle's likelihood factorizes, so the two blocks are independent. The quantities of interest
+## then take percentile intervals over the draws, with no derivative: the mean of a CPB, or of a Katz fit below
+## delta = 1, is kinked in its parameters where a ceiling crosses an integer, and a delta-method standard error
+## there depends on the differencing step. The normal draws use a fixed seed and leave the session's stream as
+## it was. NULL when either block is missing.
+.qoi_joint_draws <- function(pp, fit, cols, coefs, prefix = "intensity:") {
+  D <- .ud_draws(fit, cols); V <- pp$vc; nm <- names(pp$theta)
+  if (is.null(D) || is.null(V) || !all(nm %in% rownames(V)) || anyNA(V[nm, nm])) return(NULL)
+  colnames(D) <- ifelse(colnames(D) %in% coefs, paste0(prefix, colnames(D)), colnames(D))
+  old <- if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) get(".Random.seed", envir = globalenv())
+  on.exit(if (is.null(old)) suppressWarnings(rm(".Random.seed", envir = globalenv()))
+          else assign(".Random.seed", old, envir = globalenv()), add = TRUE)
+  set.seed(4711L)
+  G <- tryCatch(MASS::mvrnorm(nrow(D), pp$theta, V[nm, nm, drop = FALSE]), error = function(e) NULL)
+  if (is.null(G)) return(NULL)
+  cbind(matrix(G, nrow(D), length(nm), dimnames = list(NULL, nm)), D)
 }

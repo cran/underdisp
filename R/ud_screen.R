@@ -152,6 +152,9 @@
 #'   calibrated threshold is anti-conservative; the printout then flags the
 #'   verdict as diagnostic rather than probative and recommends
 #'   `ztp_threshold = "bootstrap"`).
+#'   `atrisk_rates` and `atrisk_ones` hold the 1st and 99th percentiles of the
+#'   fitted at-risk rates and the share of ones among the positive counts, which
+#'   [screen_sensitivity()] uses.
 #' @references King, G. (1989). Variance specification in event count models:
 #'   From restrictive assumptions to a generalized estimator.
 #'   \emph{AJPS} 33(3):762-784.
@@ -163,7 +166,7 @@
 #' set.seed(1); x <- rnorm(250)
 #' N <- pmax(round(exp(1.4 + 0.4 * x) / 0.6), 1); y <- rbinom(250, N, 0.6)
 #' ud_screen(y ~ x, data = data.frame(y = y, x = x))
-#' @seealso [cpb()], [compare_dispersion()]
+#' @seealso [cpb()], [compare_dispersion()], [screen_sensitivity()], [screen_influence()]
 #' @export
 ud_screen <- function(formula, data, run_cpb = TRUE, cpb_max_n = 3000,
                       run_gp = TRUE, run_comp = TRUE, comp_max_par = 30,
@@ -228,6 +231,7 @@ ud_screen <- function(formula, data, run_cpb = TRUE, cpb_max_n = 3000,
   ## at-risk (positive counts) vs zero-truncated Poisson, calibrated threshold
   pos <- yv > 0; n_pos <- sum(pos)
   pearson_ztp <- NA_real_; verdict_pos <- NA_character_; ztp_ll <- NA_real_
+  atrisk_rates <- NULL; atrisk_ones <- NA_real_              # for screen_sensitivity()
   thr <- .ud_ztp_threshold(n_pos)
   thr_hi <- 1.15   # conventional over cutoff; bootstrap mode replaces it with the null's 95th percentile
   ## over-conditioning guard state: `atrisk_skipped` = the mean model (nearly)
@@ -291,6 +295,7 @@ ud_screen <- function(formula, data, run_cpb = TRUE, cpb_max_n = 3000,
       ## overstates it (and inflates the statistic).
       m    <- lam / (1 - exp(-lam)); v <- m * (1 + lam - m)
       pearson_ztp <- sum((ypos - m)^2 / v) / (n_pos - k_ztp)
+      atrisk_rates <- stats::quantile(lam, c(0.01, 0.99), names = FALSE); atrisk_ones <- mean(ypos == 1)
       ztp_ll <- ll_fit
       sat_ratio <- k_ztp / n_pos
       overconditioned <- sat_ratio >= 0.10
@@ -374,7 +379,7 @@ ud_screen <- function(formula, data, run_cpb = TRUE, cpb_max_n = 3000,
     ztp_threshold_method = ztp_threshold, ztp_ll = ztp_ll,
     lr_nb = lr_nb, p_nb = p_nb, p_nb_method = p_nb_method, nb_boot_B_ok = nb_B_ok,
     overconditioned = overconditioned, sat_ratio = sat_ratio,
-    atrisk_skipped = atrisk_skipped,
+    atrisk_skipped = atrisk_skipped, atrisk_rates = atrisk_rates, atrisk_ones = atrisk_ones,
     ll = c(Poisson = as.numeric(logLik(pois)),
            NB = if (!is.null(nb)) as.numeric(logLik(nb)) else NA_real_,
            GP = gp_ll, COMP = comp_ll, CPB = cpb_ll),

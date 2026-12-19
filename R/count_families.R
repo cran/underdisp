@@ -91,9 +91,15 @@
   out
 }
 .gc_pmf <- function(y, mu, alpha) exp(.gc_logpmf(y, mu, alpha))
+## the support used for sums: the moment rule, then doubled while the tail P(Y > K) = G(alpha (K + 1), alpha mu)
+## is above 1e-12 (at a small alpha the waiting times are so irregular that the counts spread far past it)
 .gc_kmax <- function(mu, alpha) {
   k <- mu + 12 * sqrt(mu / min(alpha, 1) + 1) + 30
-  as.integer(if (!is.finite(k)) 100000 else min(100000, ceiling(k)))
+  if (!is.finite(k)) return(100000L)
+  k <- min(100000, ceiling(k))
+  if (is.finite(alpha) && alpha > 0)
+    while (k < 100000 && isTRUE(stats::pgamma(alpha * mu, shape = alpha * (k + 1)) > 1e-12)) k <- min(100000, 2 * k)
+  as.integer(k)
 }
 .gc_moments <- function(mu, alpha) {
   vapply(mu, function(m) {
@@ -245,6 +251,24 @@
   list(par = full(oc$par), value = oc$value, counts = oc$counts, convergence = oc$convergence)
 }
 
+## ---- 1 - P(Y = 0) without subtraction, and limits of the positive counts -------------
+## log(1 - exp(-x)) for x >= 0, without cancellation at either end
+.log1mexp <- function(x) ifelse(x > 0.6931472, log1p(-exp(-x)), log(-expm1(-x)))
+## negative binomial: P(0) = (theta / (theta + mu))^theta, so 1 - P(0) = -expm1(-theta log(1 + mu / theta));
+## the Poisson's at theta = Inf
+.nb_lq <- function(mu, theta) {
+  if (!is.finite(theta)) return(.log1mexp(mu))
+  r <- mu / theta
+  .log1mexp(theta * ifelse(r < 1e8, log1p(r), log(mu + theta) - log(theta)))
+}
+## the Borel law with parameter lambda in (0, 1) over 0..kmax (no mass at zero): the positive counts of a
+## generalized Poisson as its rate goes to zero; mean 1 / (1 - lambda)
+.borel_pmf <- function(lambda, kmax) {
+  k <- seq_len(kmax)
+  c(0, exp(-lambda * k + (k - 1) * log(lambda * k) - lgamma(k + 1)))[seq_len(kmax + 1L)]
+}
+.point_one <- function(kmax) { v <- numeric(kmax + 1L); if (kmax >= 1L) v[2L] <- 1; v }
+
 ## ---- the family table ---------------------------------------------------------
 .count_families <- list(
   poisson = list(tag = "poisson", label = "Poisson", nshape = 0L,
@@ -254,6 +278,7 @@
     logpmf  = function(y, mu, theta) stats::dpois(y, mu, log = TRUE),
     pvec    = function(mu, theta, kmax) stats::dpois(0:kmax, mu),
     p0      = function(mu, theta) exp(-mu),
+    lq      = function(mu, theta) .log1mexp(mu),
     meanfun = function(mu, theta) mu,
     varfun  = function(mu, theta) mu,
     kmax    = function(mu, theta) stats::qpois(1 - 1e-10, mu)),
@@ -265,6 +290,7 @@
     logpmf  = function(y, mu, theta) stats::dnbinom(y, mu = mu, size = theta, log = TRUE),
     pvec    = function(mu, theta, kmax) stats::dnbinom(0:kmax, mu = mu, size = theta),
     p0      = function(mu, theta) stats::dnbinom(0, mu = mu, size = theta),
+    lq      = function(mu, theta) .nb_lq(mu, theta),
     meanfun = function(mu, theta) mu,
     varfun  = function(mu, theta) mu + mu^2 / theta,
     kmax    = function(mu, theta) stats::qnbinom(1 - 1e-10, mu = mu, size = theta)),
@@ -302,6 +328,9 @@
     pvec    = function(mu, theta, kmax) { K <- .gp_kmax(mu, theta); lt <- .gp_lterm(0:kmax, mu, theta)
       out <- exp(lt - .gp_lse_capped(mu, theta, K)); out[0:kmax > K] <- 0; out },
     p0      = function(mu, theta) exp(.gp_lterm(0, mu, theta) - .gp_logZ(mu, theta)),
+    lq      = function(mu, theta) if (theta >= 0) .log1mexp(mu * (1 - theta)) else rep(NA_real_, length(mu)),
+    zt_limit = function(theta, kmax) if (theta > 0) .borel_pmf(theta, kmax) else .point_one(kmax),
+    zt_limit_mean = function(theta) if (theta > 0) 1 / (1 - theta) else 1,
     meanfun = function(mu, theta) .gp_moments(mu, theta)[1, ],
     varfun  = function(mu, theta) .gp_moments(mu, theta)[2, ],
     kmax    = function(mu, theta) .gp_kmax(mu, theta)),
@@ -313,6 +342,7 @@
     logpmf  = function(y, mu, theta) .gc_logpmf(y, mu, theta),
     pvec    = function(mu, theta, kmax) .gc_pmf(0:kmax, mu, theta),
     p0      = function(mu, theta) .gc_G(theta, theta * mu, lower = FALSE),
+    lq      = function(mu, theta) stats::pgamma(theta * mu, shape = theta, log.p = TRUE),
     meanfun = function(mu, theta) .gc_moments(mu, theta)[1, ],
     varfun  = function(mu, theta) .gc_moments(mu, theta)[2, ],
     kmax    = function(mu, theta) .gc_kmax(mu, theta)),

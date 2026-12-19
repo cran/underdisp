@@ -15,6 +15,7 @@ zero_df_panel <- function(seed = 11, U = 12, TT = 10, zu = c("u01", "u05", "u09"
 }
 
 test_that("the hurdles do not count the participation dummies of units that never participate", {
+  skip_on_cran()
   p <- zero_df_panel()
   h <- hurdle_cpb(y ~ x, p$full, participation = ~ x, fe = "unit", part_fe = "unit")
   hs <- hurdle_cpb(y ~ x, p$sub, participation = ~ x, fe = "unit", part_fe = "unit")
@@ -41,6 +42,7 @@ test_that("the hurdles do not count the participation dummies of units that neve
 })
 
 test_that("in new data the hurdles give such a unit's rows the participation probability at the limit", {
+  skip_on_cran()
   p <- zero_df_panel()
   ## a covariate far out: glm's finite dummy for a zero unit plus a large slope term would give such a row a
   ## probability near one
@@ -65,6 +67,7 @@ test_that("in new data the hurdles give such a unit's rows the participation pro
 })
 
 test_that("in new data the hurdles give a unit whose every count is positive the participation probability one", {
+  skip_on_cran()
   p <- zero_df_panel(); d <- p$full; ou <- c("u03", "u07")
   d$y[d$unit %in% ou & d$y == 0L] <- 1L
   ## a covariate far out: glm's finite dummy for such a unit plus a large negative slope term would give its row a

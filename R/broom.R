@@ -7,8 +7,8 @@
 ## conf.int = TRUE, the interval confint() gives; glance() reports the fit
 ## statistics and the dispersion parameter under one name, with its direction.
 ## Marginal quantities of interest are provided natively by predict(),
-## first_difference(), implied_ceiling(), and irr(); marginaleffects gates on a
-## fixed class whitelist and does not yet recognize these classes.
+## first_difference(), implied_ceiling(), and irr(); marginaleffects.R has the
+## methods the marginaleffects package works through.
 ## ---------------------------------------------------------------------------
 
 .zdf <- function(est, se) {

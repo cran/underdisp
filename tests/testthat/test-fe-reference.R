@@ -9,6 +9,7 @@ fe_panel <- function(seed = 8) {
 }
 
 test_that("units with no positive count do not move the reference unit", {
+  skip_on_cran()
   p <- fe_panel(); p2 <- p; p2$y[p2$u %in% 1:4] <- 0L
   f1 <- cpb_fe(y ~ x, p2, fe = "u"); f2 <- cpb_fe(y ~ x, p2[!p2$u %in% 1:4, ], fe = "u")
   expect_false(any(f1$fe_identified[1:4]))
@@ -32,6 +33,7 @@ test_that("under King's zero truncation a unit whose counts are all one stays ou
 })
 
 test_that("fixed-effects fits return per-row results in the data's row order", {
+  skip_on_cran()
   p <- fe_panel(); set.seed(2); sh <- p[sample(nrow(p)), ]
   f <- cpb_fe(y ~ x, sh, fe = "u")
   expect_identical(as.numeric(f$Y), as.numeric(sh$y))

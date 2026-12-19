@@ -55,6 +55,7 @@ test_that("a unit the fit has not seen, or newdata without the unit column, ente
 })
 
 test_that("hurdle_count(fe =) predicts and scores the rows of a unit its intensity never saw", {
+  skip_on_cran()
   d <- nd_panel()
   hc <- function(tr) hurdle_count(y ~ x, tr, family = "poisson", participation = ~ z, fe = "unit", part_fe = "unit",
                                   se = "none")
@@ -108,12 +109,14 @@ test_that("several fixed-effects columns enter the binary equations, as in 0.1.x
 })
 
 test_that("the floor support's zi_cpb(fe, method = 'ml') counts every unit, as before 0.2.0", {
+  skip_on_cran()
   d <- nd_panel()
   z <- q(zi_cpb(y ~ x, d, zero = ~ z, fe = "unit", support = "floor"))
   expect_identical(z$df, length(z$coefficients) + length(z$fe_hat) + 1L + length(z$zero_coef))
 })
 
 test_that("King's zi_cpb(fe, method = 'ml') averages its reference unit over every unit with a positive count", {
+  skip_on_cran()
   d <- nd_panel(); one <- d$unit %in% c("u03", "u05"); d$y[one] <- pmin(d$y[one], 1L)
   z <- q(zi_cpb(y ~ x, d, zero = ~ z, fe = "unit"))
   pos <- tapply(d$y > 0, d$unit, any)
@@ -135,6 +138,7 @@ test_that("ame(B > 0) refits an object saved before 0.2.0 on the floor support",
 })
 
 test_that("dispersion_test()'s fixed-effects null does not depend on centring a covariate", {
+  skip_on_cran()
   set.seed(4); u <- rep(1:20, each = 8); yr <- rep(2001:2008, 20)
   y <- rpois(160, exp(0.4 + 0.05 * (yr - 2004.5) + rnorm(20, 0, 0.3)[u])); y[u == 1] <- 0L
   d <- data.frame(y = y, u = u, year = yr, yc = yr - mean(yr))

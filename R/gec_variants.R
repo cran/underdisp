@@ -99,6 +99,7 @@ hurdle_gec <- function(formula, data, participation = NULL, part_fe = NULL,
               offset = int_offset, weights = weights, cores = cores, max.support = max.support)
 
   Xall <- stats::model.matrix(stats::delete.response(stats::terms(formula)), data)
+  Xall <- .ud_intensity_design(Xall, ifit$coefficients)
   beta <- ifit$coefficients
   off_all <- if (is.null(offset)) 0 else if (is.character(offset)) as.numeric(data[[offset]]) else as.numeric(offset)
   lambda_full <- as.numeric(exp(off_all + Xall %*% beta))
@@ -177,7 +178,7 @@ predict.hurdle_gec <- function(object, newdata = NULL,
   }
   bad <- is.na(lam) | is.na(p); lam[bad] <- 1                 # a missing covariate predicts NA
   p0    <- gec_pmf_cpp(lam, object$delta, 0L, object$max.support)[, 1]
-  tmean <- gec_mean_cpp(lam, object$delta, object$max.support) / pmax(1 - p0, 1e-12)   # exact E(Y | Y > 0)
+  tmean <- .gec_zt_mean(lam, object$delta, object$max.support, p0)                      # exact E(Y | Y > 0)
   .ud_mask(as.numeric(switch(type, participation = p, intensity = tmean, response = p * tmean)), bad)
 }
 

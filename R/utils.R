@@ -451,3 +451,53 @@
   as.numeric(stats::predict(object, newdata = newdata, type = "response"))
 }
 
+
+## The count families are fitted with means in [1e-12, 1e8] (.count_excursion()); counts beyond the upper bound
+## cannot be fitted and are refused at the start, not left to an optimizer that finds no finite likelihood.
+.ud_count_range <- function(y) {
+  if (any(y > 1e8, na.rm = TRUE))
+    stop("The response has counts above 1e8, beyond the means the count families are fitted on (1e-12 to 1e8).",
+         call. = FALSE)
+  invisible()
+}
+
+## The full-data design of a hurdle's intensity, in the columns the intensity estimated. The intensity is fitted
+## to the rows with a positive count, so a factor level with no row there has no coefficient: an unused level's
+## column is all zeros and is dropped; a level that only rows with a zero count have is refused by name.
+.ud_intensity_design <- function(Xall, beta) {
+  extra <- setdiff(colnames(Xall), names(beta))
+  if (!all(names(beta) %in% colnames(Xall)))
+    stop("The intensity's coefficients do not match the design of the full data.", call. = FALSE)
+  live <- extra[colSums(Xall[, extra, drop = FALSE] != 0) > 0]
+  if (length(live))
+    stop("The intensity has no coefficient for ", paste(live, collapse = ", "), ": no row with a positive count has ",
+         "it (a factor level seen only with zero counts). Merge or drop that level.", call. = FALSE)
+  Xall[, names(beta), drop = FALSE]
+}
+
+## The rows of `newdata` a fit can score: those with no missing value in any variable of its equations, its
+## fixed-effects columns, its offset or the given weights. A fitting function drops such rows from the data it
+## is given; held-out rows are treated the same way, and the number left out is reported by the caller.
+## Returns the reduced newdata, weights and offset (vectors follow the rows), the kept rows and the number left out.
+.ud_newdata_reduce <- function(fit, newdata, weights = NULL, offset = NULL) {
+  n <- nrow(newdata)
+  v <- tryCatch(all.vars(stats::formula(fit)), error = function(e) character(0))
+  s <- .ud_second_eq(fit)
+  if (!is.null(s)) v <- c(v, tryCatch(all.vars(.ud_eq_terms(fit, s)), error = function(e) NULL))
+  ra <- fit[["refit_args"]]
+  v <- c(v, fit[["fe"]], fit[["part_fe"]], fit[["zero_fe"]], fit[["fe_var"]], ra[["fe"]], ra[["part_fe"]], ra[["zero_fe"]])
+  onm <- if (is.character(offset) && length(offset) == 1L) offset else if (is.null(offset)) fit[["offset_name"]]
+  wnm <- if (is.character(weights) && length(weights) == 1L) weights
+  v <- intersect(unique(c(unlist(v), onm, wnm)), names(newdata))
+  keep <- if (length(v)) stats::complete.cases(newdata[, v, drop = FALSE]) else rep(TRUE, n)
+  if (is.numeric(offset) && length(offset) == n) keep <- keep & !is.na(offset)
+  if (is.numeric(weights) && length(weights) == n) keep <- keep & !is.na(weights)
+  if (all(keep)) return(list(newdata = newdata, weights = weights, offset = offset, kept = NULL, n_incomplete = 0L))
+  list(newdata = newdata[keep, , drop = FALSE],
+       weights = if (is.numeric(weights) && length(weights) == n) weights[keep] else weights,
+       offset = if (is.numeric(offset) && length(offset) == n) offset[keep] else offset,
+       kept = which(keep), n_incomplete = sum(!keep))
+}
+.ud_incomplete_note <- function(k, what = "'newdata'")
+  if (k > 0L) message(k, if (k == 1L) " row of " else " rows of ", what, if (k == 1L) " has" else " have",
+                      " a missing value in a variable of the model and ", if (k == 1L) "is" else "are", " not scored.")

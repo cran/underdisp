@@ -3,6 +3,7 @@
 ## log-likelihood of the EM fits, the degeneracy guard, zi_test()'s nests, weighted nobs, and the support guard.
 
 test_that("transformed responses and '.' survive the fixed-effects formula", {
+  skip_on_cran()
   set.seed(7); n <- 300; x <- rnorm(n); z <- rnorm(n); u <- factor(sample(sprintf("u%02d", 1:15), n, TRUE))
   d <- data.frame(y = rpois(n, exp(1 + 0.3 * x)), x, z, u)
   a <- count_reg(pmin(y, 3) ~ x, d, family = "poisson", fe = "u")
@@ -25,6 +26,7 @@ test_that("transformed responses and '.' survive the fixed-effects formula", {
 })
 
 test_that("a character covariate predicts on new data holding one of its values", {
+  skip_on_cran()
   set.seed(10)
   dch <- data.frame(y = rpois(200, 3), x = rnorm(200), g = sample(c("a", "b", "c"), 200, TRUE), stringsAsFactors = FALSE)
   cr <- count_reg(y ~ x + g, dch, family = "poisson")
@@ -50,6 +52,7 @@ test_that("the zero-inflated EM fits report the observed-data log-likelihood", {
 })
 
 test_that("predict.zi_cpb returns NA for a row with a missing covariate", {
+  skip_on_cran()
   set.seed(1); n <- 300; x <- rnorm(n); z <- rnorm(n)
   d <- data.frame(y = rzicpb(n, lambda = exp(1.3 + 0.5 * x), alpha = 0.5, pi = plogis(-0.5 + 0.8 * z)), x, z)
   zz <- zi_cpb(y ~ x, d, zero = ~ z)

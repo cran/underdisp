@@ -101,7 +101,8 @@
   theta <- c(pp$theta, stats::setNames(b, paste0("intensity:", names(b))), alpha = int$alpha,
              if (fe) c(fe_ref = .fe_ref(int)))
   iv <- .fd_draws_vc(int, c(names(b), "alpha", if (fe) "fe_ref"), names(b), "intensity:")
-  list(theta = theta, vc = .qoi_vc(names(theta), pp$vc, iv),
+  jd <- .qoi_joint_draws(pp, int, c(names(b), "alpha", if (fe) "fe_ref"), names(b))
+  list(theta = theta, vc = .qoi_vc(names(theta), pp$vc, iv), draws = jd, recenter = fe, bounds = list(alpha = c(0, 1)),
        set = function(th) {
          object <- .qoi_set_part(object, th); v <- th[paste0("intensity:", names(b))]
          object$intensity$coefficients[names(b)] <- v; object$int_beta[names(b)] <- v
@@ -115,7 +116,8 @@
   pp <- .fd_part(object); b <- object$int_beta
   theta <- c(pp$theta, stats::setNames(b, paste0("intensity:", names(b))), delta = object$delta)
   iv <- .fd_draws_vc(object$intensity, c(names(b), "delta"), names(b), "intensity:")
-  list(theta = theta, vc = .qoi_vc(names(theta), pp$vc, iv),
+  jd <- if (isTRUE(object$delta < 1)) .qoi_joint_draws(pp, object$intensity, c(names(b), "delta"), names(b))   # kinked below one
+  list(theta = theta, vc = .qoi_vc(names(theta), pp$vc, iv), draws = jd,
        set = function(th) {
          object <- .qoi_set_part(object, th); v <- th[paste0("intensity:", names(b))]
          object$int_beta[names(b)] <- v; object$intensity$coefficients[names(b)] <- v

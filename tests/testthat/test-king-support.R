@@ -3,6 +3,7 @@
 ## the identity, the edge of the support, the Poisson limit, and the stored setting.
 
 test_that("King's CPB pmf is the GEC's at delta = alpha", {
+  skip_on_cran()
   for (a in c(0.1, 0.5, 0.9, 0.999)) for (l in c(0.2, 1, 3, 7.3, 60)) {
     k <- 0:min(ceiling(l / (1 - a)) + 2, ceiling(l + 60 * sqrt(l + 1) + 60))
     expect_equal(dcpb(k, l, a), dgec(k, l, a, max.support = 100000L), tolerance = 1e-12)
@@ -65,6 +66,7 @@ test_that("King's derivatives match central differences of the log pmf", {
 })
 
 test_that("cpb() on King's support is gec() restricted to delta < 1", {
+  skip_on_cran()
   set.seed(31); n <- 400; x <- rnorm(n)
   d <- data.frame(y = as.integer(rgec(n, exp(1 + 0.5 * x), 0.4)), x = x)
   fc <- cpb(y ~ x, d, truncated = FALSE); fg <- gec(y ~ x, d)
@@ -77,6 +79,7 @@ test_that("cpb() on King's support is gec() restricted to delta < 1", {
 })
 
 test_that("cpb_fe() on King's support matches gec_fe(), and its zero-truncated fit is a maximum", {
+  skip_on_cran()
   set.seed(4); U <- 25; Tn <- 8
   pd <- do.call(rbind, lapply(1:U, function(u) { x <- rnorm(Tn)
     data.frame(unit = u, x = x, y = as.integer(rgec(Tn, exp(rnorm(1, 1, 0.4) + 0.5 * x), 0.4))) }))
@@ -129,6 +132,7 @@ test_that("the C++ kernel stays a probability near the Poisson limit and outside
 })
 
 test_that("fits store the support, and objects saved before 0.2.0 read as floor", {
+  skip_on_cran()
   set.seed(33); d <- data.frame(y = rcpb(200, 3.3, 0.5, truncated = TRUE))
   f <- cpb(y ~ 1, d)
   expect_identical(f$support, "ceiling")
@@ -155,6 +159,7 @@ test_that("a King's zi_cpb predicts with the exact count mean; the floor support
 })
 
 test_that("the support carries through the hurdle, simulate, and scoring", {
+  skip_on_cran()
   set.seed(35); n <- 500; x <- rnorm(n); z <- rnorm(n)
   d <- data.frame(y = rhurdle_cpb(n, exp(1.1 + 0.4 * x), 0.5, plogis(0.2 + 0.6 * z)), x = x, z = z)
   hk <- hurdle_cpb(y ~ x, d, participation = ~ z)

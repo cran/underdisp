@@ -6,6 +6,7 @@ set.seed(5); n <- 400; x <- rnorm(n); z <- rnorm(n); lexpo <- log(runif(n, 1, 4)
 d_off <- data.frame(y = rcpb(n, exp(0.8 + 0.3 * x + lexpo), 0.5), x = x, z = z, lexpo = lexpo)
 
 test_that("new rows take the fit's offset column, and a fit with an offset refuses rows without one", {
+  skip_on_cran()
   f <- cpb(y ~ x, d_off[1:300, ], truncated = FALSE, offset = "lexpo", se = "none")
   expect_equal(predict(f, newdata = d_off[1:300, ], type = "rate"), f$rate)
   expect_identical(ceiling_exceedance(f, d_off[301:400, ])$exceed, 0)          # the model's own draws respect the bound
@@ -20,6 +21,7 @@ test_that("new rows take the fit's offset column, and a fit with an offset refus
 })
 
 test_that("zi_cpb carries its offset to new rows and to the bound check", {
+  skip_on_cran()
   zo <- suppressWarnings(zi_cpb(y ~ x, d_off, zero = ~ 1, offset = "lexpo"))
   expect_equal(predict(zo, newdata = d_off, type = "rate"), zo$lambda_full)
   expect_identical(ceiling_exceedance(zo, d_off)$exceed, 0)

@@ -1,4 +1,5 @@
 test_that("cpb recovers parameters and computes quantities of interest", {
+  skip_on_cran()
   set.seed(1)
   n <- 300; x <- rnorm(n)
   N <- pmax(round(exp(1.6 + 0.5 * x) / 0.5), 1)

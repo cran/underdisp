@@ -18,6 +18,7 @@ test_that("implied_ceiling() reports the largest feasible count on each support"
 })
 
 test_that("ceiling_exceedance() counts held-out counts above the fitted bound, at each unit's own effect", {
+  skip_on_cran()
   set.seed(42); x <- rnorm(400); d <- data.frame(y = rcpb(400, exp(1.2 + 0.4 * x), 0.5), x = x)
   f <- cpb(y ~ x, d[1:300, ], truncated = FALSE, se = "none")
   ho <- d[301:400, ]
@@ -39,6 +40,7 @@ test_that("ceiling_exceedance() counts held-out counts above the fitted bound, a
 })
 
 test_that("compare_dispersion() and ud_screen() no longer report an in-sample exceedance share", {
+  skip_on_cran()
   set.seed(44); x <- rnorm(200); d <- data.frame(y = rcpb(200, exp(1.4 + 0.3 * x), 0.5), x = x)
   cd <- compare_dispersion(y ~ x, d)
   expect_null(cd$ceiling_exceedance)

@@ -114,9 +114,9 @@ NumericVector cmp_loglambda_cpp(NumericVector mu, double nu) {
         continue;
       }
       f = mean - m;
-      if (std::fabs(f) <= 1e-11 * std::max(1.0, m)) break;
+      if (std::fabs(f) <= 1e-11 * m) break;                  // relative: a mean below one keeps its digits
       if (f > 0.0) hi = ll; else lo = ll;                    // mean is increasing in ll
-      double step = f / std::max(var, 1e-12);
+      double step = f / std::max(var, 1e-300);
       if (std::fabs(step) > 5.0) step = (step > 0.0) ? 5.0 : -5.0;
       double nl = ll - step;
       if (!(nl > lo && nl < hi) || !R_finite(nl)) {          // safeguard: bisect when bracketed
@@ -125,7 +125,7 @@ NumericVector cmp_loglambda_cpp(NumericVector mu, double nu) {
       }
       ll = nl;
     }
-    out[i] = (std::fabs(f) <= 1e-8 * std::max(1.0, m)) ? ll : NA_REAL;   // NA: no representable root
+    out[i] = (std::fabs(f) <= 1e-8 * m) ? ll : NA_REAL;   // NA: no representable root
   }
   return out;
 }
